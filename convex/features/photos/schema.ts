@@ -4,6 +4,10 @@ import { defineTable } from "convex/server";
 
 const commonPhotoFields = {
   entryId: v.id("entries"),
+  // Position in the entry's gallery (0 is the cover photo). Older rows have
+  // no order and fall back to creation time until the entry's photos are
+  // reordered.
+  order: v.optional(v.number()),
 };
 
 export type PhotoDoc = Doc<"photos">;

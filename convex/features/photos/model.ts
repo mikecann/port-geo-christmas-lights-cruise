@@ -146,17 +146,16 @@ export const photos = {
   forEntry(entryId: Id<"entries">) {
     return {
       async list(db: DatabaseReader) {
-        return await db
+        const allPhotos = await db
           .query("photos")
           .withIndex("by_entryId", (q) => q.eq("entryId", entryId))
           .collect();
+        return sortPhotos(allPhotos);
       },
 
       async findFirst(db: DatabaseReader) {
-        return await db
-          .query("photos")
-          .withIndex("by_entryId", (q) => q.eq("entryId", entryId))
-          .first();
+        const [first] = await this.list(db);
+        return first ?? null;
       },
 
       async listPublic(db: DatabaseReader) {
@@ -180,17 +179,27 @@ export const photos = {
           uploadStartedAt: number;
         },
       ) {
-        const photoCount = await this.count(ctx.db);
+        const existing = await this.list(ctx.db);
 
-        if (photoCount >= MAX_PHOTOS_PER_ENTRY)
+        if (existing.length >= MAX_PHOTOS_PER_ENTRY)
           throw new ConvexError(
             `You can upload up to ${MAX_PHOTOS_PER_ENTRY} photos.`,
           );
+
+        // Give any legacy unordered photos their current positions so the new
+        // photo always appends cleanly to the end.
+        let nextOrder = 0;
+        for (const photo of existing) {
+          if (photo.order === undefined)
+            await ctx.db.patch("photos", photo._id, { order: nextOrder });
+          nextOrder = (photo.order ?? nextOrder) + 1;
+        }
 
         const uploadUrl = await ctx.storage.generateUploadUrl();
 
         const photoId = await ctx.db.insert("photos", {
           entryId,
+          order: nextOrder,
           kind: "convex_stored" as const,
           uploadState: {
             status: "uploading",
@@ -202,6 +211,29 @@ export const photos = {
         return { photoId, uploadUrl };
       },
 
+      async reorder(ctx: MutationCtx, photoIds: Id<"photos">[]) {
+        const existing = await this.list(ctx.db);
+        const existingById = new Map(
+          existing.map((photo) => [photo._id, photo]),
+        );
+        const uniqueIds = new Set(photoIds);
+
+        if (
+          photoIds.length !== existing.length ||
+          uniqueIds.size !== photoIds.length ||
+          photoIds.some((id) => !existingById.has(id))
+        )
+          throw new ConvexError(
+            "Your photos changed in another tab. Refresh the page and try again.",
+          );
+
+        for (const [index, photoId] of photoIds.entries()) {
+          const photo = existingById.get(photoId);
+          if (photo && photo.order !== index)
+            await ctx.db.patch("photos", photoId, { order: index });
+        }
+      },
+
       async deleteAll(ctx: MutationCtx) {
         const allPhotos = await this.list(ctx.db);
         for (const photo of allPhotos)
@@ -210,3 +242,13 @@ export const photos = {
     };
   },
 };
+
+// Older photos have no order and fall back to creation time, after any
+// explicitly ordered ones.
+const sortPhotos = (items: PhotoDoc[]) =>
+  [...items].sort((a, b) => {
+    const aOrder = a.order ?? Number.MAX_SAFE_INTEGER;
+    const bOrder = b.order ?? Number.MAX_SAFE_INTEGER;
+    if (aOrder !== bOrder) return aOrder - bOrder;
+    return a._creationTime - b._creationTime;
+  });

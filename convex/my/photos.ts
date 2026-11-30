@@ -71,3 +71,19 @@ export const remove = userMutation
     return null;
   })
   .public();
+
+export const reorder = userMutation
+  .input({
+    photoIds: v.array(v.id("photos")),
+  })
+  .returns(v.null())
+  .handler(async (context, input) => {
+    const competition = await competitions.query(context).current();
+    const entry = await entries
+      .query(context)
+      .forUser(competition._id, context.userId)
+      .getForModification();
+    await photos.forEntry(entry._id).reorder(context, input.photoIds);
+    return null;
+  })
+  .public();
