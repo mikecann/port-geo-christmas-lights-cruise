@@ -1,0 +1,221 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slot {
+  position: relative;
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+  background: var(--mantine-color-dark-7);
+  border: 2px solid transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 120ms ease,
+    opacity 140ms ease;
+}
+
+.slotInteractive {
+  cursor: grab;
+}
+
+.slotInteractive:active {
+  cursor: grabbing;
+}
+
+.slot:focus-visible {
+  outline: 2px solid var(--mantine-color-blue-5);
+  outline-offset: 2px;
+}
+
+.slotSelected {
+  border-color: var(--mantine-color-blue-5);
+  box-shadow: 0 0 0 3px rgba(34, 139, 230, 0.25);
+}
+
+.thumb.slotSelected {
+  transform: translateY(-2px);
+}
+
+.slotDraggingSource {
+  opacity: 0.32;
+  border-color: var(--mantine-color-blue-5);
+  border-style: dashed;
+}
+
+.slotDropTarget {
+  border-color: var(--mantine-color-blue-4);
+  box-shadow: 0 0 0 3px rgba(51, 154, 240, 0.35);
+}
+
+.thumbStrip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 36em) {
+  .thumbStrip {
+    gap: 6px;
+  }
+}
+
+.heroOverlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 28px 10px 10px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.coverBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(20, 22, 26, 0.82);
+  border: 1px solid rgba(252, 196, 25, 0.6);
+  color: #ffe066;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+  line-height: 1.2;
+}
+
+.heroCaption {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+@media (max-width: 28em) {
+  .heroCaption {
+    display: none;
+  }
+}
+
+.topLeftControls {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Touch-action none on just the grip pill lets touch users start dragging
+   immediately without blocking page scrolling over the rest of the image. */
+.gripPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 2px 7px 2px 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  backdrop-filter: blur(4px);
+  touch-action: none;
+  cursor: grab;
+}
+
+.gripPillIconOnly {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+}
+
+.gripPill:active {
+  cursor: grabbing;
+}
+
+.posPill {
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  line-height: 1.3;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+@media (max-width: 36em) {
+  .topLeftControls {
+    top: 4px;
+    left: 4px;
+  }
+
+  .gripPill {
+    min-height: 20px;
+    padding: 1px 6px 1px 3px;
+    font-size: 10px;
+  }
+
+  .gripPillIconOnly {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+  }
+}
+
+.dropOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgba(34, 139, 230, 0.22);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10px 6px;
+  pointer-events: none;
+}
+
+.dropPill {
+  background: rgba(20, 22, 26, 0.9);
+  border: 1px solid var(--mantine-color-blue-4);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.dragGhost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  width: 124px;
+  height: 93px;
+  border-radius: var(--mantine-radius-md);
+  overflow: hidden;
+  border: 2px solid var(--mantine-color-blue-5);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -35%) scale(1.04);
+  background: var(--mantine-color-dark-7);
+}
+
+.dragGhost img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

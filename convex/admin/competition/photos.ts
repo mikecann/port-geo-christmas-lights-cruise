@@ -46,3 +46,15 @@ export const remove = competitionAdminMutation
     return null;
   })
   .public();
+
+export const reorder = competitionAdminMutation
+  .input({
+    entryId: v.id("entries"),
+    photoIds: v.array(v.id("photos")),
+  })
+  .returns(v.null())
+  .handler(async (context, input) => {
+    await photos.forEntry(input.entryId).reorder(context, input.photoIds);
+    return null;
+  })
+  .public();
