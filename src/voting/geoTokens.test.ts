@@ -1,5 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
-import { createVoteTokens, fetchGeoTokenWithRetries } from "./geoTokens";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createVoteTokens,
+  fetchGeoToken,
+  fetchGeoTokenWithRetries,
+} from "./geoTokens";
+
+describe("fetchGeoToken", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(["", " ", "\t\r\n"])(
+    "treats a blank token response as unavailable (%j)",
+    async (token) => {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ token })));
+      expect(await fetchGeoToken()).toBeNull();
+    },
+  );
+  it("keeps a nonempty token response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ token: "signed-token" })),
+    );
+    expect(await fetchGeoToken()).toBe("signed-token");
+  });
+});
 
 // Hands back each answer in turn, like a connection that drops out
 const answers = (...tokens: Array<string | null>) => {

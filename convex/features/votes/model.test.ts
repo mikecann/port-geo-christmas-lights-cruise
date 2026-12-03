@@ -567,6 +567,34 @@ describe("in-person votes", () => {
     expect((await theVote()).location).toBeUndefined();
   });
 
+  it("treats an empty token like a missing token and preserves an in-person ballot", async () => {
+    await vote({ sawInPerson: true, geoToken: await geoToken(busselton) });
+    await expect(vote({ sawInPerson: true, geoToken: "" })).rejects.toThrow(
+      LOCATION_RETRY_MESSAGE,
+    );
+    expect(await theVote()).toMatchObject({
+      inPerson: true,
+      sawInPerson: true,
+      locationCheck: "ok",
+    });
+    expect(await countVotes(t, "in_person")).toBe(1);
+    expect(await countVotes(t, "online")).toBe(0);
+    await expect(
+      t.mutation(api.my.votes.vote, {
+        entryId,
+        category: "most_jolly",
+        sawInPerson: true,
+        geoToken: "",
+      }),
+    ).rejects.toThrow(LOCATION_RETRY_MESSAGE);
+    expect(await vote({ sawInPerson: false, geoToken: "" })).toEqual({
+      inPerson: false,
+      locationCheck: "no_location",
+    });
+    expect(await countVotes(t, "in_person")).toBe(0);
+    expect(await countVotes(t, "online")).toBe(1);
+  });
+
   it("is off when the secret isn't configured", async () => {
     vi.stubEnv("GEO_TOKEN_SECRET", "");
     const token = await geoToken(busselton);

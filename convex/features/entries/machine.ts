@@ -87,6 +87,7 @@ export const entry = defineMachine(
       hasAddress:
         "Please choose your house address from the suggestions before submitting.",
       hasName: "Please give your entry a name before submitting.",
+      hasNewName: "Please give your entry a name.",
       addressIsFree: "That address is already used by another entry.",
       withinBoundary:
         "That address is outside the competition area. Entries must be within the Port Geographe/Busselton region.",
@@ -175,6 +176,7 @@ export const entry = defineMachine(
           "In the competition, with its number for the house sign that people vote with.",
         on: {
           RENAME: {
+            guard: "hasNewName",
             effect: "rename",
             description: "The entrant renames their approved entry.",
           },
@@ -224,6 +226,7 @@ export const entry = defineMachine(
         !!state.houseAddress?.address.trim() &&
         !!state.houseAddress.placeId.trim(),
       hasName: (_ctx, { state }) => !!state.name?.trim(),
+      hasNewName: (_ctx, { event }) => !!event.name.trim(),
       // Only one entry holds an address: submitting, submitted and approved
       // ones do, drafts and rejected ones don't
       addressIsFree: async (ctx, { id, row, state, event }) => {

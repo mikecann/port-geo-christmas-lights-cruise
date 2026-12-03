@@ -16,7 +16,9 @@ export const fetchGeoToken: FetchGeoToken = async () => {
     // Plain `vite` without the worker serves the app's HTML here
     if (!response.ok) return null;
     const body = (await response.json()) as { token?: unknown };
-    return typeof body.token === "string" ? body.token : null;
+    return typeof body.token === "string" && body.token.trim().length > 0
+      ? body.token
+      : null;
   } catch {
     return null;
   }

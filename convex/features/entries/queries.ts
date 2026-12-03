@@ -409,6 +409,7 @@ export function entriesQuery(context: ReaderCtx) {
       competitionId: Id<"competitions">,
       placeId: string,
     ) {
+      // eslint-disable-next-line @convex-dev/no-collect-in-query -- Read the complete set for this house and competition: truncation can hide a later approved holder. A read-limit failure must abort, not free the address.
       return await db
         .query("entries")
         .withIndex("by_competitionId_and_homeAddress_placeId", (q) =>
@@ -416,7 +417,7 @@ export function entriesQuery(context: ReaderCtx) {
             .eq("competitionId", competitionId)
             .eq("state.houseAddress.placeId", placeId),
         )
-        .take(100);
+        .collect();
     },
 
     async hasEntryWithPlaceIdAlreadyBeenSubmitted(

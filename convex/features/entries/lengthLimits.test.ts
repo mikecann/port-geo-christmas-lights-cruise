@@ -64,6 +64,35 @@ describe("entry text length limits", () => {
     ).rejects.toThrow("The entry name must be 80 characters or fewer.");
   });
 
+  it.each(["", " ", "\t\n"])(
+    "keeps an approved name when its replacement is blank (%j)",
+    async (name) => {
+      const { t } = await createConvexTestWithUser();
+      const entry = await createTestEntry(t);
+      await moveEntryToStatus(t, {
+        entryId: entry._id,
+        status: "approved",
+        overrides: { name: "Keep this name" },
+      });
+      await expect(
+        t.mutation(api.my.entries.updateApproved, { name }),
+      ).rejects.toThrow("give your entry a name");
+      expect(await getTheOnlyTestEntry(t)).toMatchObject({
+        state: { kind: "approved", name: "Keep this name" },
+      });
+      await t.mutation(api.my.entries.updateApproved, {});
+      expect(await getTheOnlyTestEntry(t)).toMatchObject({
+        state: { name: "Keep this name" },
+      });
+      await t.mutation(api.my.entries.updateApproved, {
+        name: "  A new name  ",
+      });
+      expect(await getTheOnlyTestEntry(t)).toMatchObject({
+        state: { name: "A new name" },
+      });
+    },
+  );
+
   it("rejects a rejection reason over the limit", async () => {
     const t = createConvexTest();
     const asEntrant = signInAsTestUser(t, await createTestUser(t));
