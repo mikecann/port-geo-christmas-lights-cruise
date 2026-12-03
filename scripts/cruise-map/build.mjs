@@ -232,7 +232,7 @@ body { position: relative; overflow: hidden; background: #fff; color: ${NAVY};
 h1 { font-size: 7mm; font-weight: 800; line-height: 1.1; }
 .sub { font-size: 3.4mm; font-weight: 400; margin-top: 1.5mm; }
 ol { position: absolute; top: ${listTop - MARGIN}mm; list-style: none; width: ${LIST_W}mm;
-  column-count: ${cols}; column-gap: 4mm; column-fill: auto; height: ${f(listH)}mm; }
+  column-count: ${cols}; column-gap: 4mm; column-fill: balance; height: ${f(listH)}mm; }
 li { display: flex; align-items: center; gap: 2.5mm; break-inside: avoid; border-top: 0.2mm solid #d5dbe5; }
 .n { flex: none; width: 7mm; height: 7mm; max-height: ${f(rowH - 0.6)}mm; max-width: ${f(rowH - 0.6)}mm; border-radius: 50%; background: ${RED}; color: #fff;
   font-weight: 800; font-size: ${f(Math.min(3.6, rowH * 0.5))}mm; display: flex; align-items: center; justify-content: center; }
