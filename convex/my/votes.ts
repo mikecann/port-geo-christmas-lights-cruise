@@ -1,4 +1,4 @@
-import { userMutation, userQuery } from "../features/common/auth";
+import { optionalUserQuery, userMutation } from "../features/common/auth";
 import {
   isOwnEntry,
   OWN_ENTRY_VOTE_MESSAGE,
@@ -79,15 +79,21 @@ const findMyVotes = async (ctx: QueryCtx, userId: Id<"users">) => {
   return { best_display, most_jolly };
 };
 
+const NO_VOTES = { best_display: null, most_jolly: null };
+
 // Their votes this year, whichever entries they're for
-export const mine = userQuery
+// Nobody signed in has no votes. Pages ask for these while signed in, and
+// signing out (or a session whose account is gone) mustn't throw.
+export const mine = optionalUserQuery
   .input({})
   .returns(myVotesValidator)
-  .handler(async (context) => await findMyVotes(context, context.userId))
+  .handler(async (context) =>
+    context.user ? await findMyVotes(context, context.user._id) : NO_VOTES,
+  )
   .public();
 
 // What the vote page for one entry needs to know about the signed in person
-export const getForEntry = userQuery
+export const getForEntry = optionalUserQuery
   .input({ entryId: v.id("entries") })
   .returns(
     v.object({
@@ -96,12 +102,13 @@ export const getForEntry = userQuery
     }),
   )
   .handler(async (context, input) => {
+    if (!context.user) return { isOwnEntry: false, votes: NO_VOTES };
     const entry = await context.db.get(input.entryId);
     return {
       isOwnEntry: entry
-        ? await isOwnEntry(context.db, context.userId, entry)
+        ? await isOwnEntry(context.db, context.user._id, entry)
         : false,
-      votes: await findMyVotes(context, context.userId),
+      votes: await findMyVotes(context, context.user._id),
     };
   })
   .public();

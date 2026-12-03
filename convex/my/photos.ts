@@ -1,17 +1,20 @@
-import { userMutation, userQuery } from "../features/common/auth";
+import { optionalUserQuery, userMutation } from "../features/common/auth";
 import { entries } from "../features/entries/model";
 import { photos } from "../features/photos/model";
 import { v } from "convex/values";
 import { competitions } from "../features/competitions/model";
 import { enforceUserRateLimit } from "../features/rateLimits/lib";
 
-export const list = userQuery
+// Nobody signed in has no photos. My entry asks for these while signed in,
+// and signing out (or a session whose account is gone) mustn't throw.
+export const list = optionalUserQuery
   .input({})
   .handler(async (context) => {
+    if (!context.user) return [];
     const competition = await competitions.query(context).current();
     const entry = await entries
       .query(context)
-      .forUser(competition._id, context.userId)
+      .forUser(competition._id, context.user._id)
       .get();
     return await photos.forEntry(entry._id).list(context.db);
   })
