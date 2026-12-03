@@ -4,6 +4,15 @@ import { MAX_ENTRY_NUMBER } from "../../../shared/constants";
 
 export type EntryNumberRange = { min: number; max: number };
 
+export function hasFreeNumber(
+  range: EntryNumberRange,
+  unavailable: Set<number>,
+) {
+  for (let n = range.min; n <= range.max; n++)
+    if (!unavailable.has(n)) return true;
+  return false;
+}
+
 // A random free number in the range. When the range is full it takes back
 // the first of `reclaimable` (numbers only reserved for last year's
 // entrants) that's in the range, as there are no more signs to print. Only

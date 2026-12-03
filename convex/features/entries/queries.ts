@@ -10,7 +10,7 @@ import {
   type ApprovedEntryDoc,
   type EntryStateKind,
 } from "./schema";
-import { pickEntryNumber } from "./numbers";
+import { hasFreeNumber, pickEntryNumber } from "./numbers";
 
 // Reading entries, kept apart from the model so the entry machine's guards
 // and effects can use it: the model sends the machine events, so the machine
@@ -21,12 +21,18 @@ import { pickEntryNumber } from "./numbers";
 export const holdsNumber = (state: Doc<"entries">["state"]) =>
   state.kind !== "rejected" || state.approvedAt !== undefined;
 
-// A house can come back with a different Google place for the same address,
-// so it's matched on either
-const houseKeys = (houseAddress: { address: string; placeId: string }) => [
-  houseAddress.placeId,
-  houseAddress.address.trim().toLowerCase(),
-];
+// A house can come back with a different Google place, or with its address
+// written differently ("4 Sample Cove, Geographe WA 6280, Australia" one year
+// and "4 Sample Cove, Geographe WA, Australia" the next), so it's matched on
+// its place or its street address
+const houseKeys = (houseAddress: { address: string; placeId: string }) =>
+  [
+    houseAddress.placeId,
+    (houseAddress.address.split(",")[0] ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " "),
+  ].filter((key) => key !== "");
 
 export const ENTRY_UNAVAILABLE_MESSAGE =
   "Sorry, that entry isn't available. It may have been removed from the competition.";
@@ -205,21 +211,39 @@ export function entriesQuery(context: ReaderCtx) {
     },
 
     // Numbers kept for last year's entrants, in the order they're taken back
-    // once there's no printed sign left. First the ones whose account or
-    // house already has another number this year, then the fewest photos of
-    // their lights, then the lowest number.
+    // once there's no printed sign left: the number the house being approved
+    // had last year, then ones whose account or house already has another
+    // number this year, then the fewest photos of their lights, then the
+    // lowest number. Never one an entry waiting for its number will get.
     async listReclaimableNumbers(
       competition: Doc<"competitions">,
       held: Set<number>,
+      // The entry the number is for, when it's for one
+      forEntryId?: Id<"entries">,
     ) {
+      const kept = await this.listKeptFor(competition);
+      if (kept.length === 0) return [];
+
+      const ownHouse = new Set<string>();
       const numberedUsers = new Set<Id<"users">>();
       const numberedHouses = new Set<string>();
-      // Numbers that entries with no number yet, like one sent back for
-      // review, will keep when they're approved
+      // Entries with no number yet keep their previous entry's number when
+      // they're approved, and one sent in from a new account can be linked to
+      // its house's
       const awaited = new Set<number>();
+      const awaitingHouses = new Set<string>();
       for (const entry of await this.listInCompetition(competition._id)) {
-        if (!holdsNumber(entry.state)) continue;
-        if (entry.state.entryNumber === undefined) {
+        const { state } = entry;
+        if (entry._id === forEntryId) {
+          if (state.houseAddress)
+            for (const key of houseKeys(state.houseAddress)) ownHouse.add(key);
+          continue;
+        }
+        if (!holdsNumber(state)) continue;
+        // A draft's address hasn't been checked yet
+        const house =
+          state.kind === "draft" ? [] : houseKeys(state.houseAddress);
+        if (state.entryNumber === undefined) {
           const previous = await this.findPreviousOf(entry);
           const keepable =
             previous &&
@@ -229,32 +253,39 @@ export function entriesQuery(context: ReaderCtx) {
               entry._id,
             ));
           if (keepable !== null) awaited.add(keepable);
+          for (const key of house) awaitingHouses.add(key);
           continue;
         }
         numberedUsers.add(entry.submittedByUserId);
-        if (entry.state.houseAddress)
-          for (const key of houseKeys(entry.state.houseAddress))
-            numberedHouses.add(key);
+        for (const key of house) numberedHouses.add(key);
       }
 
       const reclaimable = [];
-      for (const entry of await this.listKeptFor(competition)) {
-        const { entryNumber, houseAddress } = entry.state;
-        if (held.has(entryNumber) || awaited.has(entryNumber)) continue;
+      for (const entry of kept) {
+        const { entryNumber } = entry.state;
+        const house = houseKeys(entry.state.houseAddress);
+        const isIn = (keys: Set<string>) => house.some((key) => keys.has(key));
+        if (
+          held.has(entryNumber) ||
+          awaited.has(entryNumber) ||
+          isIn(awaitingHouses)
+        )
+          continue;
         // Only photos people could see: an upload that never finished
         // doesn't count
         const shown = await photos.forEntry(entry._id).listPublic(db);
         reclaimable.push({
           entryNumber,
+          isOwnHouse: isIn(ownHouse),
           hasAnother:
-            numberedUsers.has(entry.submittedByUserId) ||
-            houseKeys(houseAddress).some((key) => numberedHouses.has(key)),
+            numberedUsers.has(entry.submittedByUserId) || isIn(numberedHouses),
           photoCount: shown.length,
         });
       }
       return reclaimable
         .sort(
           (a, b) =>
+            Number(b.isOwnHouse) - Number(a.isOwnHouse) ||
             Number(b.hasAnother) - Number(a.hasAnother) ||
             a.photoCount - b.photoCount ||
             a.entryNumber - b.entryNumber,
@@ -301,11 +332,12 @@ export function entriesQuery(context: ReaderCtx) {
         await this.listReservedNumbers(competition)
       ).keys())
         unavailable.add(reserved);
-      return pickEntryNumber(
-        competitions.entryNumberRange(competition),
-        unavailable,
-        await this.listReclaimableNumbers(competition, held),
-      );
+      const range = competitions.entryNumberRange(competition);
+      // Numbers are only taken back once the range is full
+      const reclaimable = hasFreeNumber(range, unavailable)
+        ? []
+        : await this.listReclaimableNumbers(competition, held, excludeEntryId);
+      return pickEntryNumber(range, unavailable, reclaimable);
     },
 
     // This year's entry holding the number. Rejected ones don't, unless they

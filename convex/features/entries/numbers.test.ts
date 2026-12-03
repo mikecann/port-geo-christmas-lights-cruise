@@ -13,6 +13,7 @@ import { email } from "../email/model";
 import { entries } from "./model";
 import {
   ensureValidEntryNumberRange,
+  hasFreeNumber,
   isOutsideRange,
   pickEntryNumber,
 } from "./numbers";
@@ -55,7 +56,11 @@ const insertApproved = (
 
 const insertSubmitted = (
   ctx: MutationCtx,
-  args: { competitionId: Id<"competitions">; userId: Id<"users"> },
+  args: {
+    competitionId: Id<"competitions">;
+    userId: Id<"users">;
+    house?: { address: string; placeId: string };
+  },
 ) =>
   ctx.db.insert("entries", {
     competitionId: args.competitionId,
@@ -64,7 +69,10 @@ const insertSubmitted = (
       kind: "submitted",
       submittedAt: Date.now(),
       name: "This year",
-      houseAddress: houseAddress(`submitted-${args.userId}`),
+      houseAddress: {
+        ...houseAddress(`submitted-${args.userId}`),
+        ...args.house,
+      },
     },
     stateTimers: [],
   });
@@ -132,6 +140,13 @@ describe("pickEntryNumber", () => {
     ).toBe(4);
     // A free number still comes first
     expect(pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2]), [2])).toBe(3);
+  });
+
+  it("knows when every number in the range is taken", () => {
+    expect(hasFreeNumber({ min: 1, max: 3 }, new Set([1, 3]))).toBe(true);
+    expect(hasFreeNumber({ min: 1, max: 3 }, new Set([1, 2, 3, 4]))).toBe(
+      false,
+    );
   });
 
   it("uses the lowest free number above the range once it's full", () => {
@@ -241,12 +256,12 @@ describe("new entrant numbers", () => {
     const entryIds = await t.run(async (ctx) => {
       const { past, current } = await ensureTestCompetitions(ctx);
       await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 5 });
-      // [number, photos, uploads that never finished]
-      for (const [entryNumber, photoCount, unfinishedCount] of [
-        [2, 3, 0],
-        [3, 1, 0],
-        [4, 0, 2],
-        [5, 1, 0],
+      // [number, photos, uploaded photos, uploads that never finished]
+      for (const [entryNumber, photoCount, uploadedCount, unfinishedCount] of [
+        [2, 3, 0, 0],
+        [3, 0, 1, 0],
+        [4, 0, 0, 2],
+        [5, 1, 0, 0],
       ]) {
         const lastYearId = await insertApproved(ctx, {
           competitionId: past._id,
@@ -258,6 +273,16 @@ describe("new entrant numbers", () => {
             entryId: lastYearId,
             kind: "mock",
             mockPath: `${i}.jpg`,
+          });
+        for (let i = 0; i < uploadedCount; i++)
+          await ctx.db.insert("photos", {
+            entryId: lastYearId,
+            kind: "convex_stored",
+            uploadState: {
+              status: "uploaded",
+              storageId: await ctx.storage.store(new Blob(["photo"])),
+              url: "https://example.com/photo.jpg",
+            },
           });
         for (let i = 0; i < unfinishedCount; i++)
           await ctx.db.insert("photos", {
@@ -309,7 +334,7 @@ describe("new entrant numbers", () => {
     "don't take back the number of last year's entrant who's entered again on $account",
     async ({ sameUser, linkedTo }) => {
       const t = createConvexTest();
-      const { returningId, newEntrantId } = await t.run(async (ctx) => {
+      const { returningId, newEntrantIds } = await t.run(async (ctx) => {
         const { past, current } = await ensureTestCompetitions(ctx);
         await ctx.db.patch(current._id, {
           entryNumberMin: 1,
@@ -346,16 +371,20 @@ describe("new entrant numbers", () => {
           await ctx.db.patch(returningId, {
             previousEntryId: linkedTo === "2024" ? olderId : lastYearId,
           });
-        return {
-          returningId,
-          newEntrantId: await insertSubmitted(ctx, {
-            competitionId: current._id,
-            userId: await insertUser(ctx),
-          }),
-        };
+        const newEntrantIds = [];
+        for (let i = 0; i < 2; i++)
+          newEntrantIds.push(
+            await insertSubmitted(ctx, {
+              competitionId: current._id,
+              userId: await insertUser(ctx),
+            }),
+          );
+        return { returningId, newEntrantIds };
       });
 
-      expect(await approve(t, newEntrantId)).toBe(3);
+      expect(await approve(t, newEntrantIds[0])).toBe(3);
+      // 2 isn't taken back even with nothing else left
+      expect(await approve(t, newEntrantIds[1])).toBe(4);
       expect(await approve(t, returningId)).toBe(2);
     },
   );
@@ -370,9 +399,12 @@ describe("new entrant numbers", () => {
       house: { ...lastYearHouse, address: "4 Sample Cove, Port Geographe" },
     },
     {
-      by: "address, when the house's Google place changed",
+      by: "street address, when the house's Google place changed",
       sameUser: false,
-      house: { ...lastYearHouse, placeId: "sample-cove-4-new" },
+      house: {
+        address: "4 sample  cove, Geographe WA 6280, Australia",
+        placeId: "sample-cove-4-new",
+      },
     },
   ])(
     "take back first a number kept for someone who has another one this year, matched by $by",
@@ -418,6 +450,118 @@ describe("new entrant numbers", () => {
       expect(await approve(t, entryId)).toBe(2);
     },
   );
+
+  it("ignore the address on a draft, which hasn't been checked yet", async () => {
+    const t = createConvexTest();
+    const entryId = await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
+      const withPhotoId = await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 2,
+        house: lastYearHouse,
+      });
+      await ctx.db.insert("photos", {
+        entryId: withPhotoId,
+        kind: "mock",
+        mockPath: "1.jpg",
+      });
+      await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 3,
+      });
+      await ctx.db.insert("entries", {
+        competitionId: current._id,
+        submittedByUserId: await insertUser(ctx),
+        state: {
+          kind: "draft",
+          houseAddress: lastYearHouse,
+          name: "Not sent in",
+          entryNumber: 1,
+        },
+        stateTimers: [],
+      });
+      return await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+      });
+    });
+
+    expect(await approve(t, entryId)).toBe(3);
+  });
+
+  it("keep a house's number while its entry from a new account waits for review", async () => {
+    const t = createConvexTest();
+    const entryId = await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
+      await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 2,
+        house: lastYearHouse,
+      });
+      const withPhotoId = await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 3,
+      });
+      await ctx.db.insert("photos", {
+        entryId: withPhotoId,
+        kind: "mock",
+        mockPath: "1.jpg",
+      });
+      await fillRange(ctx, current._id, { min: 1, max: 3 }, [2, 3]);
+      // Not linked to last year's entry, so it has no number yet
+      await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+        house: lastYearHouse,
+      });
+      return await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+      });
+    });
+
+    // 2 has no photos, but it waits for its house
+    expect(await approve(t, entryId)).toBe(3);
+  });
+
+  it("give a house its own number back when its entry from a new account is approved", async () => {
+    const t = createConvexTest();
+    const entryId = await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
+      await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 2,
+      });
+      const ownId = await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 3,
+        house: lastYearHouse,
+      });
+      await ctx.db.insert("photos", {
+        entryId: ownId,
+        kind: "mock",
+        mockPath: "1.jpg",
+      });
+      await fillRange(ctx, current._id, { min: 1, max: 3 }, [2, 3]);
+      return await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+        house: lastYearHouse,
+      });
+    });
+
+    // 2 has no photos, but 3 was this house's
+    expect(await approve(t, entryId)).toBe(3);
+  });
 
   it("can get an unclaimed reserved number once entries close", async () => {
     const t = createConvexTest();
