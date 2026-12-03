@@ -189,4 +189,67 @@ describe("repairCurrentReturningEntryNumbers and numbers held by entries that ar
       });
     },
   );
+
+  it("counts a conflict when two entries already share the number, rather than failing the whole job", async () => {
+    const t = createConvexTest();
+    const { firstSevenId, secondSevenId, eightId } = await t.run(
+      async (ctx) => {
+        const { past, current } = await ensureTestCompetitions(ctx);
+        const approved = (entryNumber: number, placeId: string) => ({
+          kind: "approved" as const,
+          submittedAt: Date.now(),
+          approvedAt: Date.now(),
+          entryNumber,
+          name: placeId,
+          houseAddress: houseAddress(placeId),
+        });
+        const secondSevenUserId = await ctx.db.insert("users", {});
+        const eightUserId = await ctx.db.insert("users", {});
+        await ctx.db.insert("entries", {
+          competitionId: past._id,
+          submittedByUserId: secondSevenUserId,
+          state: approved(9, "second-seven-last-year"),
+          stateTimers: [],
+        });
+        await ctx.db.insert("entries", {
+          competitionId: past._id,
+          submittedByUserId: eightUserId,
+          state: approved(7, "eight-last-year"),
+          stateTimers: [],
+        });
+        // Old data from before numbers were checked: two entries on 7
+        const firstSevenId = await ctx.db.insert("entries", {
+          competitionId: current._id,
+          submittedByUserId: await ctx.db.insert("users", {}),
+          state: approved(7, "first-seven"),
+          stateTimers: [],
+        });
+        const secondSevenId = await ctx.db.insert("entries", {
+          competitionId: current._id,
+          submittedByUserId: secondSevenUserId,
+          state: approved(7, "second-seven"),
+          stateTimers: [],
+        });
+        const eightId = await ctx.db.insert("entries", {
+          competitionId: current._id,
+          submittedByUserId: eightUserId,
+          state: approved(8, "eight"),
+          stateTimers: [],
+        });
+        return { firstSevenId, secondSevenId, eightId };
+      },
+    );
+
+    expect(
+      await t.mutation(
+        internal.internal.entries.repairCurrentReturningEntryNumbers,
+        {},
+      ),
+    ).toEqual({ repairedCount: 1, conflictCount: 1 });
+    await t.run(async (ctx) => {
+      expect((await ctx.db.get(secondSevenId))?.state.entryNumber).toBe(9);
+      expect((await ctx.db.get(firstSevenId))?.state.entryNumber).toBe(7);
+      expect((await ctx.db.get(eightId))?.state.entryNumber).toBe(8);
+    });
+  });
 });
