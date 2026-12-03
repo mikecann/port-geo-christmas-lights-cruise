@@ -2,7 +2,7 @@ import { competitionAdminQuery } from "../../features/common/auth";
 import { competitions } from "../../features/competitions/model";
 import { entries } from "../../features/entries/model";
 import { holdsNumber } from "../../features/entries/queries";
-import { describeNumbers } from "../../features/entries/numbers";
+import { describeNumbers, hasFreeNumber } from "../../features/entries/numbers";
 import type { Id } from "../../_generated/dataModel";
 import type { EntryStateKind } from "../../features/entries/schema";
 
@@ -47,9 +47,29 @@ export const list = competitionAdminQuery
     const ownerByNumber = await entries
       .query(context)
       .listReservedNumbers(competition);
+    // Once the range is full, new entrants take these back in this order
+    const held = new Set(holders.keys());
+    const takeBackOrder = await entries
+      .query(context)
+      .listReclaimable(competition, held);
+    const takeBack = new Map(
+      takeBackOrder.map(({ entryNumber, hasAnother, photoCount }, i) => [
+        entryNumber,
+        { position: i + 1, hasAnother, photoCount },
+      ]),
+    );
     const reserved = new Map<
       number,
-      { name: string; year: number; email?: string }
+      {
+        name: string;
+        year: number;
+        email?: string;
+        takeBack?: {
+          position: number;
+          hasAnother: boolean;
+          photoCount: number;
+        };
+      }
     >();
     for (const [entryNumber, userId] of ownerByNumber) {
       const lastEntry = previousCompetition
@@ -63,14 +83,22 @@ export const list = competitionAdminQuery
         name: lastEntry?.state.name ?? owner?.name ?? "",
         year: previousCompetition?.year ?? competition.year - 1,
         email: owner?.email,
+        ...(takeBack.has(entryNumber)
+          ? { takeBack: takeBack.get(entryNumber) }
+          : {}),
       });
     }
 
+    const range = competitions.entryNumberRange(competition);
+    const unavailable = new Set([...held, ...ownerByNumber.keys()]);
+
     return {
-      range: competitions.entryNumberRange(competition),
+      range,
       entriesOpen: competition.entriesOpen,
+      // New entrants are taking kept numbers back
+      isFull: !hasFreeNumber(range, unavailable),
       numbers: describeNumbers({
-        range: competitions.entryNumberRange(competition),
+        range,
         holders,
         reserved,
       }),

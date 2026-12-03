@@ -28,6 +28,35 @@ export const stateOf = (row: NumberRow): NumberState => {
 export const needsAttention = (row: NumberRow) =>
   row.isOutsideRange && stateOf(row) !== "free";
 
+type TakeBack = NonNullable<NonNullable<NumberRow["reservedFor"]>["takeBack"]>;
+
+// Where a kept number is in line to go to a new entrant once every printed
+// number is taken
+export const takeBackLabel = (position: number) =>
+  position === 1 ? "Next in line" : `${ordinal(position)} in line`;
+
+export const takeBackReason = ({
+  hasAnother,
+  photoCount,
+}: Pick<TakeBack, "hasAnother" | "photoCount">) =>
+  hasAnother
+    ? "Already has another number this year"
+    : photoCount === 0
+      ? "No photos last year"
+      : `${photoCount} ${photoCount === 1 ? "photo" : "photos"} last year`;
+
+// Kept numbers in line first, in that order, then the rest by number
+export const byTakeBackOrder = (a: NumberRow, b: NumberRow) =>
+  (a.reservedFor?.takeBack?.position ?? Infinity) -
+    (b.reservedFor?.takeBack?.position ?? Infinity) ||
+  a.entryNumber - b.entryNumber;
+
+export function ordinal(n: number) {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  return `${n}${suffix}`;
+}
+
 // "2, 4, 6, 10–11, 14–17": runs of free numbers read as ranges, so a long
 // list of them stays one line
 export function collapseRuns(numbers: number[]) {
