@@ -10,7 +10,10 @@ describe("fetchGeoToken", () => {
   it.each(["", " ", "\t\r\n"])(
     "treats a blank token response as unavailable (%j)",
     async (token) => {
-      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ token })));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ token })),
+      );
       expect(await fetchGeoToken()).toBeNull();
     },
   );
