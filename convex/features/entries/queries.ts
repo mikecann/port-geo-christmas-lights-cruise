@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
 import { ensure } from "../../../shared/ensure";
+import { MAX_PHOTOS_PER_ENTRY } from "../../../shared/constants";
 import { match } from "ts-pattern";
 import { competitions } from "../competitions/model";
 import {
@@ -173,18 +174,58 @@ export function entriesQuery(context: ReaderCtx) {
       return held;
     },
 
+    // Last competition's approved entries, while entries are open: their
+    // numbers are kept for them until entries close
+    async listKeptFor(competition: Doc<"competitions">) {
+      if (!competition.entriesOpen) return [];
+      const [previousCompetition] = await competitions
+        .query(context)
+        .listBeforeYear(competition.year, 1);
+      if (!previousCompetition) return [];
+      return await this.listApproved(previousCompetition._id);
+    },
+
     // Last competition's numbers stay with the people who had them until
     // entries close, whether or not they've started an entry yet
     async listReservedNumbers(competition: Doc<"competitions">) {
       const ownerByNumber = new Map<number, Id<"users">>();
-      if (!competition.entriesOpen) return ownerByNumber;
-      const [previousCompetition] = await competitions
-        .query(context)
-        .listBeforeYear(competition.year, 1);
-      if (!previousCompetition) return ownerByNumber;
-      for (const entry of await this.listApproved(previousCompetition._id))
+      for (const entry of await this.listKeptFor(competition))
         ownerByNumber.set(entry.state.entryNumber, entry.submittedByUserId);
       return ownerByNumber;
+    },
+
+    // Numbers kept for last year's entrants who haven't entered again, in
+    // the order they're taken back once there's no printed sign left: the
+    // fewest photos of their lights first, then the lowest number
+    async listReclaimableNumbers(
+      competition: Doc<"competitions">,
+      held: Set<number>,
+    ) {
+      const reclaimable = [];
+      for (const entry of await this.listKeptFor(competition)) {
+        if (held.has(entry.state.entryNumber)) continue;
+        // An entry sent back for review holds no number until it's approved
+        // again, when it gets this one back
+        const current = await this.forUser(
+          competition._id,
+          entry.submittedByUserId,
+        ).find();
+        if (current && holdsNumber(current.state)) continue;
+        const photos = await db
+          .query("photos")
+          .withIndex("by_entryId", (q) => q.eq("entryId", entry._id))
+          .take(MAX_PHOTOS_PER_ENTRY);
+        reclaimable.push({
+          entryNumber: entry.state.entryNumber,
+          photoCount: photos.length,
+        });
+      }
+      return reclaimable
+        .sort(
+          (a, b) =>
+            a.photoCount - b.photoCount || a.entryNumber - b.entryNumber,
+        )
+        .map(({ entryNumber }) => entryNumber);
     },
 
     // The previous entry's number, unless another entry holds it or it's
@@ -210,7 +251,9 @@ export function entriesQuery(context: ReaderCtx) {
     },
 
     // A new entrant's number: random within the competition's range, never
-    // one that's held or reserved
+    // one that's held or reserved. Once every printed number is held or
+    // reserved, it takes back one reserved for last year's entrant rather
+    // than hand out a number with no sign.
     async getNextAvailableEntryNumber(
       competitionId?: Id<"competitions">,
       excludeEntryId?: Id<"entries">,
@@ -218,10 +261,8 @@ export function entriesQuery(context: ReaderCtx) {
       const competition = competitionId
         ? await competitions.query(context).forCompetition(competitionId).get()
         : await competitions.query(context).current();
-      const unavailable = await this.listHeldNumbers(
-        competition._id,
-        excludeEntryId,
-      );
+      const held = await this.listHeldNumbers(competition._id, excludeEntryId);
+      const unavailable = new Set(held);
       for (const reserved of (
         await this.listReservedNumbers(competition)
       ).keys())
@@ -229,6 +270,7 @@ export function entriesQuery(context: ReaderCtx) {
       return pickEntryNumber(
         competitions.entryNumberRange(competition),
         unavailable,
+        await this.listReclaimableNumbers(competition, held),
       );
     },
 

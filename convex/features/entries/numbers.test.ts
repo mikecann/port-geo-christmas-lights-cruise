@@ -118,6 +118,18 @@ describe("pickEntryNumber", () => {
     );
   });
 
+  it("takes back a reserved number before going above a full range", () => {
+    // 9 is outside the range, so there's no sign for it either
+    expect(
+      pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2, 3, 9]), [9, 3, 2]),
+    ).toBe(3);
+    expect(
+      pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2, 3, 9]), [9]),
+    ).toBe(4);
+    // A free number still comes first
+    expect(pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2]), [2])).toBe(3);
+  });
+
   it("uses the lowest free number above the range once it's full", () => {
     expect(pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2, 3]))).toBe(4);
     expect(pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2, 3, 4, 6]))).toBe(
@@ -190,9 +202,9 @@ describe("new entrant numbers", () => {
     expect(await approve(t, entryId)).toBe(8);
   });
 
-  it("never get a number reserved for last year's entrant while entries are open", async () => {
+  it("only get a number kept for last year's entrant once every printed number is taken", async () => {
     const t = createConvexTest();
-    const entryId = await t.run(async (ctx) => {
+    const entryIds = await t.run(async (ctx) => {
       const { past, current } = await ensureTestCompetitions(ctx);
       await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
       await insertApproved(ctx, {
@@ -200,14 +212,101 @@ describe("new entrant numbers", () => {
         userId: await insertUser(ctx),
         entryNumber: 2,
       });
-      await fillRange(ctx, current._id, { min: 1, max: 3 }, [2]);
-      return await insertSubmitted(ctx, {
-        competitionId: current._id,
-        userId: await insertUser(ctx),
-      });
+      await fillRange(ctx, current._id, { min: 1, max: 3 }, [2, 3]);
+      const ids = [];
+      for (let i = 0; i < 3; i++)
+        ids.push(
+          await insertSubmitted(ctx, {
+            competitionId: current._id,
+            userId: await insertUser(ctx),
+          }),
+        );
+      return ids;
     });
 
-    expect(await approve(t, entryId)).toBe(4);
+    // 3 is free, so 2 stays kept
+    expect(await approve(t, entryIds[0])).toBe(3);
+    // No more signs can be printed, so 2 is taken back rather than giving out 4
+    expect(await approve(t, entryIds[1])).toBe(2);
+    // Nothing left to take back
+    expect(await approve(t, entryIds[2])).toBe(4);
+  });
+
+  it("take back the number of last year's entrant with the fewest photos first", async () => {
+    const t = createConvexTest();
+    const entryIds = await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 5 });
+      for (const [entryNumber, photoCount] of [
+        [2, 3],
+        [3, 1],
+        [4, 0],
+        [5, 1],
+      ]) {
+        const lastYearId = await insertApproved(ctx, {
+          competitionId: past._id,
+          userId: await insertUser(ctx),
+          entryNumber,
+        });
+        for (let i = 1; i <= photoCount; i++)
+          await ctx.db.insert("photos", {
+            entryId: lastYearId,
+            kind: "mock",
+            mockPath: `${i}.jpg`,
+          });
+      }
+      await fillRange(ctx, current._id, { min: 1, max: 5 }, [2, 3, 4, 5]);
+      const ids = [];
+      for (let i = 0; i < 4; i++)
+        ids.push(
+          await insertSubmitted(ctx, {
+            competitionId: current._id,
+            userId: await insertUser(ctx),
+          }),
+        );
+      return ids;
+    });
+
+    const numbers = [];
+    for (const entryId of entryIds) numbers.push(await approve(t, entryId));
+    // No photos first, then the fewest, with the lower number first in a tie
+    expect(numbers).toEqual([4, 3, 5, 2]);
+  });
+
+  it("don't take back the number of last year's entrant who's entered again", async () => {
+    const t = createConvexTest();
+    const { returningId, newEntrantId } = await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
+      const returningUserId = await insertUser(ctx);
+      const lastYearId = await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: returningUserId,
+        entryNumber: 2,
+      });
+      await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 3,
+      });
+      await fillRange(ctx, current._id, { min: 1, max: 3 }, [2, 3]);
+      // Sent back for review after a rejection, so it holds no number yet
+      const returningId = await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: returningUserId,
+      });
+      await ctx.db.patch(returningId, { previousEntryId: lastYearId });
+      return {
+        returningId,
+        newEntrantId: await insertSubmitted(ctx, {
+          competitionId: current._id,
+          userId: await insertUser(ctx),
+        }),
+      };
+    });
+
+    expect(await approve(t, newEntrantId)).toBe(3);
+    expect(await approve(t, returningId)).toBe(2);
   });
 
   it("can get an unclaimed reserved number once entries close", async () => {
