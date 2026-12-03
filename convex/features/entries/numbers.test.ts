@@ -104,6 +104,21 @@ describe("pickEntryNumber", () => {
     }
   });
 
+  it("won't go past 9999, the biggest number the vote page takes", () => {
+    expect(pickEntryNumber({ min: 9998, max: 9998 }, new Set([9998]))).toBe(
+      9999,
+    );
+    const noneLeft = "Every entry number up to 9999 is taken";
+    expect(() =>
+      pickEntryNumber({ min: 9999, max: 9999 }, new Set([9999])),
+    ).toThrow(noneLeft);
+    const allAbove = new Set<number>();
+    for (let n = 9990; n <= 9999; n++) allAbove.add(n);
+    expect(() => pickEntryNumber({ min: 9990, max: 9995 }, allAbove)).toThrow(
+      noneLeft,
+    );
+  });
+
   it("uses the lowest free number above the range once it's full", () => {
     expect(pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2, 3]))).toBe(4);
     expect(pickEntryNumber({ min: 1, max: 3 }, new Set([1, 2, 3, 4, 6]))).toBe(
@@ -247,6 +262,35 @@ describe("new entrant numbers", () => {
         [4, true],
       ]),
     );
+  });
+
+  it("stop at 9999: approving fails rather than give out a number nobody can type", async () => {
+    const t = createConvexTest();
+    const admin = await signInAsAdmin(t);
+    await admin.mutation(
+      api.admin.competition.competitions.setEntryNumberRange,
+      { min: 9999, max: 9999 },
+    );
+    const entryId = await t.run(async (ctx) => {
+      const { current } = await ensureTestCompetitions(ctx);
+      await insertApproved(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+        entryNumber: 9999,
+      });
+      return await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+      });
+    });
+
+    await expect(
+      admin.mutation(api.admin.competition.entries.approve, { entryId }),
+    ).rejects.toThrow("Every entry number up to 9999 is taken");
+    expect((await getEntry(t, entryId)).state).toMatchObject({
+      kind: "submitted",
+    });
+    expect((await getEntry(t, entryId)).state.entryNumber).toBeUndefined();
   });
 
   it("don't count numbers on rejected entries as taken", async () => {
@@ -528,6 +572,46 @@ describe("entries started before the link existed", () => {
 });
 
 describe("admin number tools", () => {
+  it("can give out a number again after ten rejections, and its sign still finds the approved entry", async () => {
+    const t = createConvexTest();
+    const admin = await signInAsAdmin(t);
+    const submit = () =>
+      t.run(async (ctx) => {
+        const { current } = await ensureTestCompetitions(ctx);
+        return await insertSubmitted(ctx, {
+          competitionId: current._id,
+          userId: await insertUser(ctx),
+        });
+      });
+    const setNine = (entryId: Id<"entries">) =>
+      admin.mutation(api.admin.competition.entries.setEntryNumber, {
+        entryId,
+        entryNumber: 9,
+      });
+    for (let i = 0; i < 10; i++) {
+      const entryId = await submit();
+      await setNine(entryId);
+      await admin.mutation(api.admin.competition.entries.reject, {
+        entryId,
+        rejectedReason: "Not in Port Geographe",
+      });
+    }
+    const entryId = await submit();
+    await setNine(entryId);
+    await admin.mutation(api.admin.competition.entries.approve, { entryId });
+
+    expect(
+      (
+        await t.query(api.public.entries.findByNumberWithPhotos, {
+          entryNumber: 9,
+        })
+      )?.entry._id,
+    ).toBe(entryId);
+    // And nobody else can be given it now
+    const another = await submit();
+    await expect(setNine(another)).rejects.toThrow("already used");
+  });
+
   it("override an entry's number, keeping numbers unique", async () => {
     const t = createConvexTest();
     const { entryId, otherEntryId } = await t.run(async (ctx) => {

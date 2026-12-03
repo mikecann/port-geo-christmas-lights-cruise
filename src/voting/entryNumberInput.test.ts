@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_ENTRY_NUMBER } from "../../shared/constants";
 import { deleteDigit, typeDigit } from "./entryNumberInput";
 
 describe("entry number keypad", () => {
@@ -12,6 +13,11 @@ describe("entry number keypad", () => {
     expect(typeDigit("", "0")).toBe("0");
     expect(typeDigit("0", "0")).toBe("0");
     expect(typeDigit("0", "7")).toBe("7");
+  });
+
+  it("can type the biggest number an entry can have", () => {
+    const typed = [...String(MAX_ENTRY_NUMBER)].reduce(typeDigit, "");
+    expect(Number(typed)).toBe(MAX_ENTRY_NUMBER);
   });
 
   it("deletes the last digit", () => {

@@ -355,8 +355,6 @@ export const reject = competitionAdminMutation
   .returns(v.null())
   .handler(async (context, input) => {
     const entry = await getCurrentEntry(context, input.entryId);
-    // Rejecting an approved entry withdraws it, and the email says so
-    const wasApproved = entry.state.kind === "approved";
     await entries
       .mutate(context)
       .forEntry(input.entryId)
@@ -365,11 +363,16 @@ export const reject = competitionAdminMutation
     const user = await context.db.get(entry.submittedByUserId);
     if (!user?.email) return null;
 
+    const rejected = await entries.query(context).forEntry(input.entryId).get();
     await email.sendEntryRejectionEmail(context, {
       to: user.email,
-      entry: await entries.query(context).forEntry(input.entryId).get(),
+      entry: rejected,
       rejectedReason: input.rejectedReason,
-      wasApproved,
+      // Rejecting an entry that was approved withdraws it, and the email says
+      // so, also when it was sent back for review and turned down again
+      wasApproved:
+        rejected.state.kind === "rejected" &&
+        rejected.state.approvedAt !== undefined,
     });
 
     return null;

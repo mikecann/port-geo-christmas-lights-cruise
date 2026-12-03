@@ -208,6 +208,70 @@ describe("admin entry review", () => {
     });
   });
 
+  it.each([
+    { holder: "an approved entry", withdrawn: false },
+    { holder: "a withdrawn entry", withdrawn: true },
+  ])(
+    "finds $holder holding a returning entrant's number past rejected uses of it",
+    async ({ withdrawn }) => {
+      const t = createConvexTest();
+      const { asAdmin: admin } = await asAdmin(t);
+      const { entryId, holderId } = await t.run(async (ctx) => {
+        const { past, current } = await ensureTestCompetitions(ctx);
+        const entrantId = await ctx.db.insert("users", {});
+        const previousId = await insertEntry(ctx, {
+          competitionId: past._id,
+          submittedByUserId: entrantId,
+          state: { kind: "approved", approvedAt: Date.now(), entryNumber: 9 },
+        });
+        for (let i = 0; i < 10; i++)
+          await insertEntry(ctx, {
+            competitionId: current._id,
+            submittedByUserId: await ctx.db.insert("users", {}),
+            state: {
+              kind: "rejected",
+              rejectedAt: Date.now(),
+              rejectedReason: "Not in Port Geographe",
+              entryNumber: 9,
+              houseAddress: houseAddress(`rejected-${i}`),
+            },
+          });
+        const holderId = await insertEntry(ctx, {
+          competitionId: current._id,
+          submittedByUserId: await ctx.db.insert("users", {}),
+          state: {
+            ...(withdrawn
+              ? {
+                  kind: "rejected" as const,
+                  rejectedAt: Date.now(),
+                  rejectedReason: "The display has been taken down",
+                }
+              : { kind: "approved" as const }),
+            approvedAt: Date.now(),
+            entryNumber: 9,
+            name: "Number Nine",
+            houseAddress: houseAddress("holder"),
+          },
+        });
+        const entryId = await insertEntry(ctx, {
+          competitionId: current._id,
+          submittedByUserId: entrantId,
+          previousEntryId: previousId,
+          state: { kind: "submitted", houseAddress: houseAddress("returning") },
+        });
+        return { entryId, holderId };
+      });
+
+      const queue = await admin.query(api.admin.competition.entries.list, {
+        status: "submitted",
+      });
+      expect(
+        queue.find((entry) => entry._id === entryId)?.checks
+          .previousNumberHeldBy,
+      ).toEqual({ _id: holderId, name: "Number Nine" });
+    },
+  );
+
   it("flags a house that entered last year from another account, and a draft at the address", async () => {
     const t = createConvexTest();
     const { asAdmin: admin } = await asAdmin(t);

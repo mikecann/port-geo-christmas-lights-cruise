@@ -86,6 +86,10 @@ export const entries = {
           async approve() {
             ensureStepped(
               await entryMachine.send(context, entryId, { type: "APPROVE" }),
+              {
+                addressIsFree:
+                  "Another entry holds this address, so this one can't be approved until that one is rejected.",
+              },
             );
             const entry = await query.get();
             if (entry.state.kind !== "approved")
@@ -113,6 +117,8 @@ export const entries = {
               {
                 NOT_ACCEPTED:
                   "Only rejected entries can be sent back for review.",
+                addressIsFree:
+                  "Another entry holds this address now, so this one can't go back for review.",
               },
             );
           },

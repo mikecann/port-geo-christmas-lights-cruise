@@ -9,14 +9,40 @@ stateDiagram-v2
   direction LR
   state "draft" as draft
   draft : houseAddress?, name?, entryNumber?
+  note right of draft
+The entrant is filling in its name and
+house address; it doesn't hold the
+address yet, so another entry could
+still take it.
+  end note
   state "submitting" as submitting
   submitting : houseAddress, name, entryNumber?
+  note right of submitting
+Its address is being looked up with
+Google; it holds the address meanwhile,
+so nobody else can enter that house.
+  end note
   state "submitted" as submitted
-  submitted : submittedAt, houseAddress, name, entryNumber?
+  submitted : submittedAt, houseAddress, name, entryNumber?, approvedAt?
+  note right of submitted
+Waiting for a competition admin to
+review it; it holds its address, so
+nobody else can enter that house.
+  end note
   state "approved" as approved
   approved : submittedAt, approvedAt, entryNumber, houseAddress, name
+  note right of approved
+In the competition, with its number for
+the house sign that people vote with.
+  end note
   state "rejected" as rejected
   rejected : rejectedAt, rejectedReason, submittedAt, houseAddress, name, entryNumber?, approvedAt?
+  note right of rejected
+Turned down or withdrawn by an admin,
+with a reason; it lets go of its
+address, but a withdrawn entry keeps its
+number as its sign is out there.
+  end note
   [*] --> draft : ENTER (owner) [entriesOpen, notEnteredYet] / startDraft
   draft --> draft : EDIT(name?, houseAddress?) (owner) / edit
   draft --> submitting : SUBMIT (owner) [entriesOpen, hasAddress, hasName, addressIsFree] / startSubmitting
@@ -29,7 +55,7 @@ stateDiagram-v2
   submitting --> submitting : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
   submitting --> submitting : RENUMBER(entryNumber) (server) / setNumber
   submitting --> submitting : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
-  submitted --> approved : APPROVE (admin) / approve
+  submitted --> approved : APPROVE (admin) [addressIsFree] / approve
   submitted --> rejected : REJECT(rejectedReason) (admin) / reject
   submitted --> submitted : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
   submitted --> submitted : RENUMBER(entryNumber) (server) / setNumber
@@ -39,5 +65,5 @@ stateDiagram-v2
   approved --> approved : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
   approved --> approved : RENUMBER(entryNumber) (server) / setNumber
   approved --> approved : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
-  rejected --> submitted : REOPEN (admin) / reopen
+  rejected --> submitted : REOPEN (admin) [addressIsFree] / reopen
 ```

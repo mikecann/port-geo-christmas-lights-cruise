@@ -52,6 +52,9 @@ export const entryState = v.union(
     houseAddress: homeAddressValidator,
     name: v.string(),
     entryNumber: reservedEntryNumber,
+    // Set when it was approved, withdrawn and sent back for review. Its sign
+    // is out there, so if it's rejected again it still holds its number.
+    approvedAt: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("approved"),
@@ -71,7 +74,8 @@ export const entryState = v.union(
     // Kept as a record, but a rejected entry doesn't hold its number,
     // unless it was withdrawn after approval (see approvedAt)
     entryNumber: reservedEntryNumber,
-    // Set when an approved entry was withdrawn. Its sign (and QR code) is
+    // Set when an approved entry was withdrawn, including when it was sent
+    // back for review and turned down again. Its sign (and QR code) is
     // already out there, so it keeps holding its number rather than the
     // number going to someone else's display.
     approvedAt: v.optional(v.number()),

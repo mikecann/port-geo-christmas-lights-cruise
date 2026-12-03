@@ -12,6 +12,7 @@ import type { ConvexTest } from "../common/tests/testingHelpers.vitest";
 import { entry, machines } from "../../machines";
 import { SUBMITTING_TIMEOUT_MS } from "./machine";
 import { entriesQuery } from "./queries";
+import { email } from "../email/model";
 import { ensure } from "../../../shared/ensure";
 
 const inside = { latitude: -33.633, longitude: 115.39 };
@@ -80,6 +81,7 @@ describe("the entry machine", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it("takes an entry from draft through review to approved", async () => {
@@ -177,6 +179,90 @@ describe("the entry machine", () => {
       kind: "submitted",
       entryNumber,
     });
+  });
+
+  it("keeps a withdrawn entry's number through another review and rejection", async () => {
+    const t = createConvexTest();
+    const { user, asEntrant, entryId } = await startEntry(t, {
+      name: "Twinkle Town",
+      address: "35 Keel Retreat",
+      placeId: "keel-35",
+    });
+    await t.run((ctx) =>
+      ctx.db.patch(user._id, { email: "twinkle@example.com" }),
+    );
+    const sendRejection = vi
+      .spyOn(email, "sendEntryRejectionEmail")
+      .mockResolvedValue();
+    vi.spyOn(email, "sendEntryApprovalEmail").mockResolvedValue();
+    await asEntrant.action(api.my.entries.submit, {});
+    const asAdmin = signInAsTestUser(
+      t,
+      await createTestUser(t, { user: { isCompetitionAdmin: true } }),
+    );
+    const reject = (rejectedReason: string) =>
+      asAdmin.mutation(api.admin.competition.entries.reject, {
+        entryId,
+        rejectedReason,
+      });
+    await asAdmin.mutation(api.admin.competition.entries.approve, { entryId });
+    const { competitionId, state } = await getEntry(t, entryId);
+    const entryNumber = ensure(state.entryNumber);
+
+    // Withdrawn, sent back for review, then turned down again
+    await reject("The display has been taken down");
+    await asAdmin.mutation(api.admin.competition.entries.reopen, { entryId });
+    await reject("Still no lights");
+    expect((await getEntry(t, entryId)).state).toMatchObject({
+      kind: "rejected",
+      entryNumber,
+      approvedAt: expect.any(Number),
+    });
+    // It was in the competition, so the entrant hears it's been withdrawn
+    expect(
+      sendRejection.mock.calls.map(([, args]) => args.wasApproved),
+    ).toEqual([true, true]);
+
+    // Its sign is still out there, so nobody else can have the number
+    const held = await t.run(async (ctx) => [
+      ...(await entriesQuery(ctx).listHeldNumbers(competitionId)),
+    ]);
+    expect(held).toContain(entryNumber);
+    const next = await startEntry(t, {
+      name: "Next Door",
+      address: "37 Keel Retreat",
+      placeId: "keel-37",
+    });
+    await next.asEntrant.action(api.my.entries.submit, {});
+    await expect(
+      asAdmin.mutation(api.admin.competition.entries.setEntryNumber, {
+        entryId: next.entryId,
+        entryNumber,
+      }),
+    ).rejects.toThrow(`Number ${entryNumber} is already used`);
+    // Not even when it's the only number in the range
+    await t.run((ctx) =>
+      ctx.db.patch(competitionId, {
+        entryNumberMin: entryNumber,
+        entryNumberMax: entryNumber,
+      }),
+    );
+    await asAdmin.mutation(api.admin.competition.entries.approve, {
+      entryId: next.entryId,
+    });
+    expect((await getEntry(t, next.entryId)).state.entryNumber).toBe(
+      entryNumber + 1,
+    );
+    expect(
+      await t.query(api.public.entries.findByNumber, { entryNumber }),
+    ).toBeNull();
+
+    // Back in and approved, the sign leads to it again
+    await asAdmin.mutation(api.admin.competition.entries.reopen, { entryId });
+    await asAdmin.mutation(api.admin.competition.entries.approve, { entryId });
+    expect(
+      (await t.query(api.public.entries.findByNumber, { entryNumber }))?._id,
+    ).toBe(entryId);
   });
 
   it("goes back to draft when the address can't be found", async () => {
@@ -341,6 +427,186 @@ describe("the entry machine", () => {
         second.asEntrant.action(api.my.entries.submit, {}),
       ).rejects.toThrow("Address 6 Moreau Grove, Geographe is already used!");
       expect((await getEntry(t, second.entryId)).state.kind).toBe("draft");
+    });
+
+    const signInAsAdmin = async (t: ConvexTest) =>
+      signInAsTestUser(
+        t,
+        await createTestUser(t, { user: { isCompetitionAdmin: true } }),
+      );
+
+    it("won't send an entry back for review once another entry holds its address", async () => {
+      const t = createConvexTest();
+      const asAdmin = await signInAsAdmin(t);
+      const first = await startEntry(t, {
+        name: "First",
+        address: "35 Keel Retreat",
+        placeId: "keel-35",
+      });
+      await first.asEntrant.action(api.my.entries.submit, {});
+      await asAdmin.mutation(api.admin.competition.entries.reject, {
+        entryId: first.entryId,
+        rejectedReason: "Wrong house",
+      });
+      // Someone else enters the house and is approved
+      const second = await startEntry(t, {
+        name: "Second",
+        address: "35 Keel Retreat",
+        placeId: "keel-35",
+      });
+      await second.asEntrant.action(api.my.entries.submit, {});
+      await asAdmin.mutation(api.admin.competition.entries.approve, {
+        entryId: second.entryId,
+      });
+
+      await expect(
+        asAdmin.mutation(api.admin.competition.entries.reopen, {
+          entryId: first.entryId,
+        }),
+      ).rejects.toThrow(
+        "Another entry holds this address now, so this one can't go back for review.",
+      );
+      expect((await getEntry(t, first.entryId)).state.kind).toBe("rejected");
+      expect(
+        await t.query(api.public.entries.listWithFirstPhoto, {}),
+      ).toHaveLength(1);
+
+      // Once that one's withdrawn, the first can come back in
+      await asAdmin.mutation(api.admin.competition.entries.reject, {
+        entryId: second.entryId,
+        rejectedReason: "Moved out",
+      });
+      await asAdmin.mutation(api.admin.competition.entries.reopen, {
+        entryId: first.entryId,
+      });
+      await asAdmin.mutation(api.admin.competition.entries.approve, {
+        entryId: first.entryId,
+      });
+      expect((await getEntry(t, first.entryId)).state.kind).toBe("approved");
+    });
+
+    it("won't send a withdrawn entry back once someone else has entered the house", async () => {
+      const t = createConvexTest();
+      const asAdmin = await signInAsAdmin(t);
+      const first = await startEntry(t, {
+        name: "First",
+        address: "35 Keel Retreat",
+        placeId: "keel-35",
+      });
+      await first.asEntrant.action(api.my.entries.submit, {});
+      await asAdmin.mutation(api.admin.competition.entries.approve, {
+        entryId: first.entryId,
+      });
+      await asAdmin.mutation(api.admin.competition.entries.reject, {
+        entryId: first.entryId,
+        rejectedReason: "The display has been taken down",
+      });
+      // Withdrawn, it lets go of the address, so someone else can enter it
+      const second = await startEntry(t, {
+        name: "Second",
+        address: "35 Keel Retreat",
+        placeId: "keel-35",
+      });
+      await second.asEntrant.action(api.my.entries.submit, {});
+
+      await expect(
+        asAdmin.mutation(api.admin.competition.entries.reopen, {
+          entryId: first.entryId,
+        }),
+      ).rejects.toThrow("Another entry holds this address now");
+      expect((await getEntry(t, first.entryId)).state.kind).toBe("rejected");
+    });
+
+    it("won't approve an entry while another entry holds its address", async () => {
+      const t = createConvexTest();
+      const asAdmin = await signInAsAdmin(t);
+      // Two entries waiting for review at one house, as a reopen used to allow
+      const [firstId, secondId] = await t.run(async (ctx) => {
+        const { current } = await ensureTestCompetitions(ctx);
+        const insertSubmitted = async (name: string) =>
+          ctx.db.insert("entries", {
+            competitionId: current._id,
+            submittedByUserId: await ctx.db.insert("users", {}),
+            state: {
+              kind: "submitted",
+              submittedAt: Date.now(),
+              name,
+              houseAddress: {
+                address: "35 Keel Retreat",
+                lat: inside.latitude,
+                lng: inside.longitude,
+                placeId: "keel-35",
+              },
+            },
+            stateTimers: [],
+          });
+        return [
+          await insertSubmitted("First"),
+          await insertSubmitted("Second"),
+        ];
+      });
+
+      await expect(
+        asAdmin.mutation(api.admin.competition.entries.approve, {
+          entryId: firstId,
+        }),
+      ).rejects.toThrow(
+        "Another entry holds this address, so this one can't be approved until that one is rejected.",
+      );
+      expect((await getEntry(t, firstId)).state.kind).toBe("submitted");
+
+      await asAdmin.mutation(api.admin.competition.entries.reject, {
+        entryId: secondId,
+        rejectedReason: "Same house",
+      });
+      await asAdmin.mutation(api.admin.competition.entries.approve, {
+        entryId: firstId,
+      });
+      expect((await getEntry(t, firstId)).state.kind).toBe("approved");
+    });
+
+    it("lets only one of two rejected entries for a house back in, even at once", async () => {
+      const t = createConvexTest();
+      const asAdmin = await signInAsAdmin(t);
+      const entryIds = await t.run(async (ctx) => {
+        const { current } = await ensureTestCompetitions(ctx);
+        const insertRejected = async (name: string) =>
+          ctx.db.insert("entries", {
+            competitionId: current._id,
+            submittedByUserId: await ctx.db.insert("users", {}),
+            state: {
+              kind: "rejected",
+              submittedAt: Date.now(),
+              rejectedAt: Date.now(),
+              rejectedReason: "Photos don't show the lights",
+              name,
+              houseAddress: {
+                address: "35 Keel Retreat",
+                lat: inside.latitude,
+                lng: inside.longitude,
+                placeId: "keel-35",
+              },
+            },
+            stateTimers: [],
+          });
+        return [await insertRejected("First"), await insertRejected("Second")];
+      });
+
+      const results = await Promise.allSettled(
+        entryIds.map((entryId) =>
+          asAdmin.mutation(api.admin.competition.entries.reopen, { entryId }),
+        ),
+      );
+      expect(results.map(({ status }) => status).sort()).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      const kinds = await Promise.all(
+        entryIds.map(
+          async (entryId) => (await getEntry(t, entryId)).state.kind,
+        ),
+      );
+      expect(kinds.sort()).toEqual(["rejected", "submitted"]);
     });
   });
 
