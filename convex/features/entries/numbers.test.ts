@@ -289,20 +289,25 @@ describe("new entrant numbers", () => {
   });
 
   it.each([
-    { account: "the same account", sameUser: true, linked: true },
+    { account: "the same account", sameUser: true, linkedTo: "2025" },
     {
       account: "the same account, before entries were linked",
       sameUser: true,
-      linked: false,
+      linkedTo: undefined,
     },
     {
       account: "another account an admin linked",
       sameUser: false,
-      linked: true,
+      linkedTo: "2025",
     },
-  ])(
+    {
+      account: "another account an admin linked to an older entry",
+      sameUser: false,
+      linkedTo: "2024",
+    },
+  ] as const)(
     "don't take back the number of last year's entrant who's entered again on $account",
-    async ({ sameUser, linked }) => {
+    async ({ sameUser, linkedTo }) => {
       const t = createConvexTest();
       const { returningId, newEntrantId } = await t.run(async (ctx) => {
         const { past, current } = await ensureTestCompetitions(ctx);
@@ -313,6 +318,16 @@ describe("new entrant numbers", () => {
         const lastYearUserId = await insertUser(ctx);
         const lastYearId = await insertApproved(ctx, {
           competitionId: past._id,
+          userId: lastYearUserId,
+          entryNumber: 2,
+        });
+        // They had 2 the year before as well
+        const olderId = await insertApproved(ctx, {
+          competitionId: await ctx.db.insert("competitions", {
+            year: 2024,
+            entriesOpen: false,
+            votingOpen: false,
+          }),
           userId: lastYearUserId,
           entryNumber: 2,
         });
@@ -327,8 +342,10 @@ describe("new entrant numbers", () => {
           competitionId: current._id,
           userId: sameUser ? lastYearUserId : await insertUser(ctx),
         });
-        if (linked)
-          await ctx.db.patch(returningId, { previousEntryId: lastYearId });
+        if (linkedTo)
+          await ctx.db.patch(returningId, {
+            previousEntryId: linkedTo === "2024" ? olderId : lastYearId,
+          });
         return {
           returningId,
           newEntrantId: await insertSubmitted(ctx, {
@@ -347,7 +364,11 @@ describe("new entrant numbers", () => {
 
   it.each([
     { by: "account", sameUser: true, house: undefined },
-    { by: "house", sameUser: false, house: lastYearHouse },
+    {
+      by: "Google place, when the address is written differently",
+      sameUser: false,
+      house: { ...lastYearHouse, address: "4 Sample Cove, Port Geographe" },
+    },
     {
       by: "address, when the house's Google place changed",
       sameUser: false,

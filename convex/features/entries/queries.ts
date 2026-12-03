@@ -214,14 +214,21 @@ export function entriesQuery(context: ReaderCtx) {
     ) {
       const numberedUsers = new Set<Id<"users">>();
       const numberedHouses = new Set<string>();
-      // An entry with no number yet, like one sent back for review, takes
-      // its previous entry's number when it's approved
-      const awaited = new Set<Id<"entries">>();
+      // Numbers that entries with no number yet, like one sent back for
+      // review, will keep when they're approved
+      const awaited = new Set<number>();
       for (const entry of await this.listInCompetition(competition._id)) {
         if (!holdsNumber(entry.state)) continue;
         if (entry.state.entryNumber === undefined) {
           const previous = await this.findPreviousOf(entry);
-          if (previous) awaited.add(previous._id);
+          const keepable =
+            previous &&
+            (await this.findKeepableNumber(
+              competition._id,
+              previous,
+              entry._id,
+            ));
+          if (keepable !== null) awaited.add(keepable);
           continue;
         }
         numberedUsers.add(entry.submittedByUserId);
@@ -233,7 +240,7 @@ export function entriesQuery(context: ReaderCtx) {
       const reclaimable = [];
       for (const entry of await this.listKeptFor(competition)) {
         const { entryNumber, houseAddress } = entry.state;
-        if (held.has(entryNumber) || awaited.has(entry._id)) continue;
+        if (held.has(entryNumber) || awaited.has(entryNumber)) continue;
         // Only photos people could see: an upload that never finished
         // doesn't count
         const shown = await photos.forEntry(entry._id).listPublic(db);
