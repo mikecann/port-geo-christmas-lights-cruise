@@ -4,17 +4,33 @@ import { MAX_ENTRY_NUMBER } from "../../../shared/constants";
 
 export type EntryNumberRange = { min: number; max: number };
 
-// A random free number in the range. When the range is full it's the lowest
-// free number above it, which admins see flagged as outside the range. It
-// never goes past MAX_ENTRY_NUMBER, as the vote page can't take a longer one.
+export function hasFreeNumber(
+  range: EntryNumberRange,
+  unavailable: Set<number>,
+) {
+  for (let n = range.min; n <= range.max; n++)
+    if (!unavailable.has(n)) return true;
+  return false;
+}
+
+// A random free number in the range. When the range is full it takes back
+// the first of `reclaimable` (numbers only reserved for last year's
+// entrants) that's in the range, as there are no more signs to print. Only
+// then is it the lowest free number above the range, which admins see
+// flagged as having no sign. It never goes past MAX_ENTRY_NUMBER, as the
+// vote page can't take a longer one.
 export function pickEntryNumber(
   range: EntryNumberRange,
   unavailable: Set<number>,
+  reclaimable: number[] = [],
 ) {
   const free: number[] = [];
   for (let n = range.min; n <= range.max; n++)
     if (!unavailable.has(n)) free.push(n);
   if (free.length > 0) return free[randomIntRange(0, free.length - 1)];
+
+  const reclaimed = reclaimable.find((n) => !isOutsideRange(n, range));
+  if (reclaimed !== undefined) return reclaimed;
 
   let next = range.max + 1;
   while (unavailable.has(next)) next++;
