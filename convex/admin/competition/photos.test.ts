@@ -184,6 +184,15 @@ describe("competition admin photo writes", () => {
         entrant.mutation(api.admin.competition.photos.remove, {
           photoId: f.pastPhotoId,
         }),
+      () =>
+        entrant.mutation(api.admin.competition.photos.reorder, {
+          entryId: f.currentEntryId,
+          photoIds: [],
+        }),
+      () =>
+        entrant.query(api.admin.competition.photos.listForEntry, {
+          entryId: f.currentEntryId,
+        }),
     ])
       await expect(call()).rejects.toThrow("permission");
   });

@@ -230,16 +230,15 @@ export const entry = defineMachine(
       // Only one entry holds an address: submitting, submitted and approved
       // ones do, drafts and rejected ones don't
       addressIsFree: async (ctx, { id, row, state, event }) => {
+        if (!state.houseAddress) return false;
+        const { address } = state.houseAddress;
         const placeId =
           event.type === "GEOCODED"
             ? event.placeId
-            : state.houseAddress?.placeId;
-        if (placeId === undefined) return false;
-        return !(await entriesQuery(
-          ctx,
-        ).hasEntryWithPlaceIdAlreadyBeenSubmitted(
+            : state.houseAddress.placeId;
+        return !(await entriesQuery(ctx).hasHouseAlreadyBeenSubmitted(
           row.competitionId,
-          placeId,
+          { address, placeId },
           id,
         ));
       },
