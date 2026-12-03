@@ -115,9 +115,9 @@ export default function NumbersPage() {
                 Numbers are kept for last year's entrants while entries are
                 open. Once every number from {board.range.min} to{" "}
                 {board.range.max} is taken, a new entrant gets one of those back
-                instead, in the order shown under Kept: houses that already have
-                another number this year first, then whoever posted the fewest
-                photos last year.
+                instead where it can, in the order shown under Kept: entrants or
+                houses that already have another number this year first, then
+                whoever posted the fewest photos last year.
               </Text>
             )}
             {!board.entriesOpen && (

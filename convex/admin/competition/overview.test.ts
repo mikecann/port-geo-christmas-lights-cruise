@@ -547,6 +547,19 @@ describe("admin numbers", () => {
           houseAddress: houseAddress("no-photos"),
         },
       });
+      // Outside this year's signs, so never taken back even though its house
+      // has 1 this year and it has no photos
+      await insertEntry(ctx, {
+        competitionId: past._id,
+        submittedByUserId: await ctx.db.insert("users", {}),
+        state: {
+          kind: "approved",
+          approvedAt: Date.now(),
+          entryNumber: 4,
+          name: "Outside",
+          houseAddress: houseAddress("moved-this-year"),
+        },
+      });
       // On 1 this year, so their old 2 goes first
       await insertEntry(ctx, {
         competitionId: current._id,
@@ -572,6 +585,7 @@ describe("admin numbers", () => {
       [1, null],
       [2, { position: 1, hasAnother: true, photoCount: 1 }],
       [3, { position: 2, hasAnother: false, photoCount: 0 }],
+      [4, null],
     ]);
   });
 

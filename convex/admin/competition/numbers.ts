@@ -2,7 +2,11 @@ import { competitionAdminQuery } from "../../features/common/auth";
 import { competitions } from "../../features/competitions/model";
 import { entries } from "../../features/entries/model";
 import { holdsNumber } from "../../features/entries/queries";
-import { describeNumbers, hasFreeNumber } from "../../features/entries/numbers";
+import {
+  describeNumbers,
+  hasFreeNumber,
+  isOutsideRange,
+} from "../../features/entries/numbers";
 import type { Id } from "../../_generated/dataModel";
 import type { EntryStateKind } from "../../features/entries/schema";
 
@@ -47,11 +51,13 @@ export const list = competitionAdminQuery
     const ownerByNumber = await entries
       .query(context)
       .listReservedNumbers(competition);
-    // Once the range is full, new entrants take these back in this order
+    // Once the range is full, new entrants take these back in this order.
+    // Numbers outside the range have no sign, so they're never taken back.
+    const range = competitions.entryNumberRange(competition);
     const held = new Set(holders.keys());
-    const takeBackOrder = await entries
-      .query(context)
-      .listReclaimable(competition, held);
+    const takeBackOrder = (
+      await entries.query(context).listReclaimable(competition, held)
+    ).filter(({ entryNumber }) => !isOutsideRange(entryNumber, range));
     const takeBack = new Map(
       takeBackOrder.map(({ entryNumber, hasAnother, photoCount }, i) => [
         entryNumber,
@@ -89,7 +95,6 @@ export const list = competitionAdminQuery
       });
     }
 
-    const range = competitions.entryNumberRange(competition);
     const unavailable = new Set([...held, ...ownerByNumber.keys()]);
 
     return {
