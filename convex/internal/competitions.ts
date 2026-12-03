@@ -1,7 +1,8 @@
 import { competitions } from "../features/competitions/model";
 import { convex, vv } from "../schema";
 import { mutation } from "../features/common/lib";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import { entries } from "../features/entries/model";
 
 export const current = convex
   .query()
@@ -43,6 +44,13 @@ export const releaseKeptNumbers = mutation
   .returns(v.null())
   .handler(async (ctx, input) => {
     const competition = await competitions.query(ctx).current();
+    // Only numbers that are kept, so a typo can't quietly do nothing
+    const kept = await entries.query(ctx).listReservedNumbers(competition);
+    const notKept = input.entryNumbers.filter((n) => !kept.has(n));
+    if (notKept.length > 0)
+      throw new ConvexError(
+        `Not kept for anyone from last year: ${notKept.join(", ")}`,
+      );
     await competitions
       .mutate(ctx)
       .releaseKeptNumbers(competition._id, input.entryNumbers);

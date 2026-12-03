@@ -12,6 +12,7 @@ import {
 import type { ConvexTest } from "../../features/common/tests/testingHelpers.vitest";
 import { competitions } from "../../features/competitions/model";
 import { entries } from "../../features/entries/model";
+import { ensure } from "../../../shared/ensure";
 import { describeNumbers } from "../../features/entries/numbers";
 import type { EntryState, EntryStateKind } from "../../features/entries/schema";
 
@@ -533,6 +534,11 @@ describe("admin numbers", () => {
         });
     });
 
+    await expect(
+      t.mutation(internal.internal.competitions.releaseKeptNumbers, {
+        entryNumbers: [3],
+      }),
+    ).rejects.toThrow("Not kept for anyone from last year: 3");
     await t.mutation(internal.internal.competitions.releaseKeptNumbers, {
       entryNumbers: [2],
     });
@@ -546,6 +552,21 @@ describe("admin numbers", () => {
       entries.query(ctx).getNextAvailableEntryNumber(),
     );
     expect(next).toBe(2);
+
+    // If they change their mind and enter while it's still free, it's theirs
+    const keepable = await t.run(async (ctx) => {
+      const competition = await competitions.query(ctx).current();
+      const [previous] = await competitions
+        .query(ctx)
+        .listBeforeYear(competition.year, 1);
+      const lastYear = await entries.query(ctx).listApproved(previous._id);
+      const theirs = ensure(
+        lastYear.find((e) => e.state.entryNumber === 2),
+        "last year's #2",
+      );
+      return entries.query(ctx).findKeepableNumber(competition._id, theirs);
+    });
+    expect(keepable).toBe(2);
   });
 
   it("shows which kept numbers new entrants take back first, and why", async () => {
