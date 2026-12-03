@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { api } from "../../_generated/api";
+import { api, internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import {
@@ -11,6 +11,8 @@ import {
 } from "../../features/common/tests/testingHelpers.vitest";
 import type { ConvexTest } from "../../features/common/tests/testingHelpers.vitest";
 import { competitions } from "../../features/competitions/model";
+import { entries } from "../../features/entries/model";
+import { ensure } from "../../../shared/ensure";
 import { describeNumbers } from "../../features/entries/numbers";
 import type { EntryState, EntryStateKind } from "../../features/entries/schema";
 
@@ -511,6 +513,60 @@ describe("admin numbers", () => {
       entryNumber: 2,
       isOutsideRange: false,
     });
+  });
+
+  it("frees a kept number once it's released", async () => {
+    const t = createConvexTest();
+    const { asAdmin: admin } = await asAdmin(t);
+    await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 2 });
+      for (const entryNumber of [1, 2])
+        await insertEntry(ctx, {
+          competitionId: past._id,
+          submittedByUserId: await ctx.db.insert("users", {}),
+          state: {
+            kind: "approved",
+            approvedAt: Date.now(),
+            entryNumber,
+            houseAddress: houseAddress(`house-${entryNumber}`),
+          },
+        });
+    });
+
+    await expect(
+      t.mutation(internal.internal.competitions.releaseKeptNumbers, {
+        entryNumbers: [3],
+      }),
+    ).rejects.toThrow("Not kept for anyone from last year: 3");
+    await t.mutation(internal.internal.competitions.releaseKeptNumbers, {
+      entryNumbers: [2],
+    });
+
+    const { numbers } = await admin.query(api.admin.competition.numbers.list);
+    expect(numbers[1]).toEqual({ entryNumber: 2, isOutsideRange: false });
+    expect(numbers[0].reservedFor).toBeDefined();
+    // The released number is free, so a new entrant gets it rather than
+    // taking back the one still kept
+    const next = await t.run(async (ctx) =>
+      entries.query(ctx).getNextAvailableEntryNumber(),
+    );
+    expect(next).toBe(2);
+
+    // If they change their mind and enter while it's still free, it's theirs
+    const keepable = await t.run(async (ctx) => {
+      const competition = await competitions.query(ctx).current();
+      const [previous] = await competitions
+        .query(ctx)
+        .listBeforeYear(competition.year, 1);
+      const lastYear = await entries.query(ctx).listApproved(previous._id);
+      const theirs = ensure(
+        lastYear.find((e) => e.state.entryNumber === 2),
+        "last year's #2",
+      );
+      return entries.query(ctx).findKeepableNumber(competition._id, theirs);
+    });
+    expect(keepable).toBe(2);
   });
 
   it("shows which kept numbers new entrants take back first, and why", async () => {

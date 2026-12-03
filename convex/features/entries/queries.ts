@@ -205,14 +205,18 @@ export function entriesQuery(context: ReaderCtx) {
     },
 
     // Last competition's approved entries, while entries are open: their
-    // numbers are kept for them until entries close
+    // numbers are kept for them until entries close, unless they told us
+    // they're not entering and an admin released the number
     async listKeptFor(competition: Doc<"competitions">) {
       if (!competition.entriesOpen) return [];
       const [previousCompetition] = await competitions
         .query(context)
         .listBeforeYear(competition.year, 1);
       if (!previousCompetition) return [];
-      return await this.listApproved(previousCompetition._id);
+      const released = new Set(competition.releasedEntryNumbers);
+      return (await this.listApproved(previousCompetition._id)).filter(
+        (entry) => !released.has(entry.state.entryNumber),
+      );
     },
 
     // Last competition's numbers stay with the people who had them until

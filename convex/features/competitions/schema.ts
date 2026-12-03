@@ -13,4 +13,7 @@ export const competitionTable = defineTable({
   // Unset means DEFAULT_IN_PERSON_AREA.
   inPersonCountries: v.optional(v.array(v.string())),
   inPersonWaOnly: v.optional(v.boolean()),
+  // Last year's numbers that aren't kept for their entrant any more, because
+  // they told us they're not entering this year
+  releasedEntryNumbers: v.optional(v.array(v.number())),
 }).index("by_year", ["year"]);
