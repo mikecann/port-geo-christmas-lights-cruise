@@ -156,7 +156,45 @@ describe("address ownership when Google gives the house a new place", () => {
         },
         stateTimers: [],
       });
-      return { lastYearId, holderId, waitingId, elsewhereId };
+      const turnedDownId = await ctx.db.insert("entries", {
+        competitionId: current._id,
+        submittedByUserId: await ctx.db.insert("users", {}),
+        state: {
+          kind: "rejected",
+          submittedAt: Date.now(),
+          rejectedAt: Date.now(),
+          rejectedReason: "Sent in twice",
+          name: "Turned down",
+          houseAddress: {
+            ...holderAddress,
+            ...samePlaceAgain,
+            placeId: "another-new-place",
+          },
+        },
+        stateTimers: [],
+      });
+      const retypedId = await ctx.db.insert("entries", {
+        competitionId: current._id,
+        submittedByUserId: await ctx.db.insert("users", {}),
+        state: {
+          kind: "submitted",
+          submittedAt: Date.now(),
+          name: "Typed differently",
+          houseAddress: {
+            ...holderAddress,
+            address: "4 Sample Cv, Geographe",
+          },
+        },
+        stateTimers: [],
+      });
+      return {
+        lastYearId,
+        holderId,
+        waitingId,
+        elsewhereId,
+        turnedDownId,
+        retypedId,
+      };
     });
     const admin = signInAsTestUser(
       t,
@@ -204,6 +242,33 @@ describe("address ownership when Google gives the house a new place", () => {
     expect(
       queue.find((card) => card._id === f.waitingId)?.checks.sameAddress,
     ).toEqual([expect.objectContaining({ _id: f.holderId })]);
+  });
+
+  it("refuses to send a turned-down entry back for review", async () => {
+    const f = await setup();
+    await expect(
+      f.admin.mutation(api.admin.competition.entries.reopen, {
+        entryId: f.turnedDownId,
+      }),
+    ).rejects.toThrow("Another entry holds this address");
+    expect(
+      (await f.t.run((ctx) => ctx.db.get(f.turnedDownId)))?.state.kind,
+    ).toBe("rejected");
+  });
+
+  it("still matches the same place when the address is typed differently", async () => {
+    const f = await setup();
+    await expect(
+      f.admin.mutation(api.admin.competition.entries.approve, {
+        entryId: f.retypedId,
+      }),
+    ).rejects.toThrow("Another entry holds this address");
+    const detail = await f.admin.query(api.admin.competition.entries.get, {
+      entryId: f.retypedId,
+    });
+    expect(detail?.checks.sameAddress).toContainEqual(
+      expect.objectContaining({ _id: f.holderId }),
+    );
   });
 
   it("leaves a different house on the same street alone", async () => {

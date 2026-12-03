@@ -24,11 +24,17 @@ export const holdsNumber = (state: Doc<"entries">["state"]) =>
 // A house can come back with a different Google place for the same address,
 // so it's matched on either. The whole address has to match: units on
 // different streets can share the part before the first comma.
-const houseKeys = (houseAddress: { address: string; placeId: string }) =>
-  [
-    houseAddress.placeId,
-    houseAddress.address.trim().toLowerCase().replace(/\s+/g, " "),
-  ].filter((key) => key !== "");
+const houseKeys = (houseAddress: { address: string; placeId: string }) => {
+  const placeId = houseAddress.placeId.trim();
+  const address = houseAddress.address
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  return [
+    ...(placeId ? [`place:${placeId}`] : []),
+    ...(address ? [`address:${address}`] : []),
+  ];
+};
 
 // Whether an entry is at the house, by Google place or whole address
 export const isAtHouse = (houseAddress: {
