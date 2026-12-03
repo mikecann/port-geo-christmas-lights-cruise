@@ -26,9 +26,10 @@ const setNumber = {
     "An admin gives the entry a number of their choosing, if no other entry this year has it.",
 } as const;
 const renumber = {
+  guard: "numberIsFree",
   effect: "setNumber",
   description:
-    "A repair job gives a returning entrant's entry the number they had in an earlier year.",
+    "A repair job gives a returning entrant's entry the number they had in an earlier year, if no other entry this year has it.",
 } as const;
 const linkPrevious = {
   guard: ["isEarlierApprovedEntry", "previousNumberIsFree"],

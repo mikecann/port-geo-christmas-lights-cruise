@@ -151,8 +151,9 @@ export function entriesQuery(context: ReaderCtx) {
       return await this.forEntry(entry.previousEntryId).findApproved();
     },
 
-    // Numbers held by the competition's entries, reserved ones included
-    async listHeldNumbers(
+    // Which of the competition's entries holds each number, reserved ones
+    // and withdrawn ones included
+    async listNumberHolders(
       competitionId: Id<"competitions">,
       excludeEntryId?: Id<"entries">,
     ) {
@@ -162,15 +163,25 @@ export function entriesQuery(context: ReaderCtx) {
           q.eq("competitionId", competitionId),
         )
         .collect();
-      const held = new Set<number>();
+      const holders = new Map<number, Id<"entries">>();
       for (const entry of competitionEntries)
         if (
           entry._id !== excludeEntryId &&
           holdsNumber(entry.state) &&
           entry.state.entryNumber !== undefined
         )
-          held.add(entry.state.entryNumber);
-      return held;
+          holders.set(entry.state.entryNumber, entry._id);
+      return holders;
+    },
+
+    // Numbers held by the competition's entries, reserved ones included
+    async listHeldNumbers(
+      competitionId: Id<"competitions">,
+      excludeEntryId?: Id<"entries">,
+    ) {
+      return new Set(
+        (await this.listNumberHolders(competitionId, excludeEntryId)).keys(),
+      );
     },
 
     // Last competition's numbers stay with the people who had them until

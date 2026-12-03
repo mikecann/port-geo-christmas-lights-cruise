@@ -47,23 +47,23 @@ number as its sign is out there.
   draft --> draft : EDIT(name?, houseAddress?) (owner) / edit
   draft --> submitting : SUBMIT (owner) [entriesOpen, hasAddress, hasName, addressIsFree] / startSubmitting
   draft --> draft : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
-  draft --> draft : RENUMBER(entryNumber) (server) / setNumber
+  draft --> draft : RENUMBER(entryNumber) (server) [numberIsFree] / setNumber
   draft --> draft : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
   submitting --> submitted : GEOCODED(lat, lng, placeId) (server) [addressIsFree, withinBoundary] / finishSubmission
   submitting --> draft : SUBMIT_FAILED (server) / backToDraft
   submitting --> draft : TIMED_OUT after 10 minutes / backToDraft
   submitting --> submitting : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
-  submitting --> submitting : RENUMBER(entryNumber) (server) / setNumber
+  submitting --> submitting : RENUMBER(entryNumber) (server) [numberIsFree] / setNumber
   submitting --> submitting : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
   submitted --> approved : APPROVE (admin) [addressIsFree] / approve
   submitted --> rejected : REJECT(rejectedReason) (admin) / reject
   submitted --> submitted : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
-  submitted --> submitted : RENUMBER(entryNumber) (server) / setNumber
+  submitted --> submitted : RENUMBER(entryNumber) (server) [numberIsFree] / setNumber
   submitted --> submitted : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
   approved --> approved : RENAME(name) (owner) / rename
   approved --> rejected : REJECT(rejectedReason) (admin) / reject
   approved --> approved : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
-  approved --> approved : RENUMBER(entryNumber) (server) / setNumber
+  approved --> approved : RENUMBER(entryNumber) (server) [numberIsFree] / setNumber
   approved --> approved : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
   rejected --> submitted : REOPEN (admin) [addressIsFree] / reopen
 ```

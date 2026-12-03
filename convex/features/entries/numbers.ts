@@ -20,7 +20,7 @@ export function pickEntryNumber(
   while (unavailable.has(next)) next++;
   if (next > MAX_ENTRY_NUMBER)
     throw new ConvexError(
-      `Every entry number up to ${MAX_ENTRY_NUMBER} is taken, so there isn't one to give this entry.`,
+      `No entry number from ${range.min} to ${MAX_ENTRY_NUMBER} is free. Give this entry a number yourself, or lower the first number in Settings.`,
     );
   return next;
 }

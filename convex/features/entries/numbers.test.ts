@@ -108,14 +108,13 @@ describe("pickEntryNumber", () => {
     expect(pickEntryNumber({ min: 9998, max: 9998 }, new Set([9998]))).toBe(
       9999,
     );
-    const noneLeft = "Every entry number up to 9999 is taken";
     expect(() =>
       pickEntryNumber({ min: 9999, max: 9999 }, new Set([9999])),
-    ).toThrow(noneLeft);
+    ).toThrow("No entry number from 9999 to 9999 is free.");
     const allAbove = new Set<number>();
     for (let n = 9990; n <= 9999; n++) allAbove.add(n);
     expect(() => pickEntryNumber({ min: 9990, max: 9995 }, allAbove)).toThrow(
-      noneLeft,
+      "No entry number from 9990 to 9999 is free.",
     );
   });
 
@@ -286,7 +285,7 @@ describe("new entrant numbers", () => {
 
     await expect(
       admin.mutation(api.admin.competition.entries.approve, { entryId }),
-    ).rejects.toThrow("Every entry number up to 9999 is taken");
+    ).rejects.toThrow("No entry number from 9999 to 9999 is free.");
     expect((await getEntry(t, entryId)).state).toMatchObject({
       kind: "submitted",
     });

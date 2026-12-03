@@ -94,9 +94,12 @@ export async function repairCurrentReturningEntryNumbersForContext(
   const approvedEntries = await entries
     .query(context)
     .listApproved(competition._id);
-  const currentEntryByNumber = new Map(
-    approvedEntries.map((entry) => [entry.state.entryNumber, entry]),
-  );
+  // Who holds each number this year, not just approved entries: a withdrawn
+  // entry's sign is already out there, and an entry that isn't approved yet
+  // can be keeping a returning entrant's number for them
+  const holderByNumber = await entries
+    .query(context)
+    .listNumberHolders(competition._id);
   const pendingRepairs = new Map<
     (typeof approvedEntries)[number]["_id"],
     { entry: (typeof approvedEntries)[number]; entryNumber: number }
@@ -124,11 +127,12 @@ export async function repairCurrentReturningEntryNumbersForContext(
     // A move can free the number needed by another returning entrant, so keep
     // retrying the remaining repairs until a complete pass makes no progress.
     for (const [entryId, repair] of pendingRepairs) {
-      const conflictingEntry = currentEntryByNumber.get(repair.entryNumber);
-      if (conflictingEntry && conflictingEntry._id !== entryId) continue;
+      const holderId = holderByNumber.get(repair.entryNumber);
+      if (holderId !== undefined && holderId !== entryId) continue;
 
-      currentEntryByNumber.delete(repair.entry.state.entryNumber);
-      currentEntryByNumber.set(repair.entryNumber, repair.entry);
+      if (holderByNumber.get(repair.entry.state.entryNumber) === entryId)
+        holderByNumber.delete(repair.entry.state.entryNumber);
+      holderByNumber.set(repair.entryNumber, entryId);
       ensureStepped(
         await entry.send(context, entryId, {
           type: "RENUMBER",

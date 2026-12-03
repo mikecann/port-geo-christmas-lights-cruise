@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { asInternal } from "@convex-dev/state-machines/test";
 import {
   createConvexTest,
   ensureTestCompetitions,
 } from "../features/common/tests/testingHelpers.vitest";
 import { internal } from "../_generated/api";
+import { entry, machines } from "../machines";
 
 describe("repairCurrentReturningEntryNumbers", () => {
   it("retries a repair after another returning entry frees its number", async () => {
@@ -90,4 +92,101 @@ describe("repairCurrentReturningEntryNumbers", () => {
       });
     });
   });
+});
+
+describe("repairCurrentReturningEntryNumbers and numbers held by entries that aren't approved", () => {
+  const houseAddress = (placeId: string) => ({
+    address: `${placeId} Keel Retreat`,
+    lat: -33.633,
+    lng: 115.39,
+    placeId,
+  });
+
+  it.each([
+    {
+      holder: "a withdrawn entry, whose sign is out there",
+      state: {
+        kind: "rejected" as const,
+        submittedAt: Date.now(),
+        rejectedAt: Date.now(),
+        rejectedReason: "The display has been taken down",
+        approvedAt: Date.now(),
+      },
+    },
+    {
+      holder: "an entry waiting for review",
+      state: { kind: "submitted" as const, submittedAt: Date.now() },
+    },
+  ])(
+    "won't move a returning entrant onto a number held by $holder",
+    async ({ state }) => {
+      const t = createConvexTest();
+      const { holderId, returningId } = await t.run(async (ctx) => {
+        const { past, current } = await ensureTestCompetitions(ctx);
+        const returningUserId = await ctx.db.insert("users", {});
+        // They had 7 last year, but this year 7 went to another house first
+        await ctx.db.insert("entries", {
+          competitionId: past._id,
+          submittedByUserId: returningUserId,
+          state: {
+            kind: "approved",
+            submittedAt: Date.now(),
+            approvedAt: Date.now(),
+            entryNumber: 7,
+            name: "Last year",
+            houseAddress: houseAddress("returning"),
+          },
+          stateTimers: [],
+        });
+        const holderId = await ctx.db.insert("entries", {
+          competitionId: current._id,
+          submittedByUserId: await ctx.db.insert("users", {}),
+          state: {
+            ...state,
+            entryNumber: 7,
+            name: "Seven",
+            houseAddress: houseAddress("holder"),
+          },
+          stateTimers: [],
+        });
+        const returningId = await ctx.db.insert("entries", {
+          competitionId: current._id,
+          submittedByUserId: returningUserId,
+          state: {
+            kind: "approved",
+            submittedAt: Date.now(),
+            approvedAt: Date.now(),
+            entryNumber: 8,
+            name: "This year",
+            houseAddress: houseAddress("returning"),
+          },
+          stateTimers: [],
+        });
+        return { holderId, returningId };
+      });
+
+      expect(
+        await t.mutation(
+          internal.internal.entries.repairCurrentReturningEntryNumbers,
+          {},
+        ),
+      ).toEqual({ repairedCount: 0, conflictCount: 1 });
+      await t.run(async (ctx) => {
+        expect((await ctx.db.get(returningId))?.state.entryNumber).toBe(8);
+        expect((await ctx.db.get(holderId))?.state.entryNumber).toBe(7);
+      });
+
+      // The machine won't take it either
+      const result = await t.run(async (ctx) =>
+        entry.send(await asInternal(machines, ctx), returningId, {
+          type: "RENUMBER",
+          entryNumber: 7,
+        }),
+      );
+      expect(result).toMatchObject({
+        status: "rejected",
+        code: "GUARD_BLOCKED",
+      });
+    },
+  );
 });
