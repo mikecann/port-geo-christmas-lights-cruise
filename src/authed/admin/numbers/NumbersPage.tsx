@@ -23,7 +23,10 @@ import EntryStatusBadge from "../../EntryStatusBadge";
 import EntryNumberCell from "../entries/EntryNumberCell";
 import {
   NUMBER_STATES as STATES,
+  byTakeBackOrder,
   collapseRuns,
+  takeBackLabel,
+  takeBackReason,
   needsAttention,
   stateOf,
   type NumberRow,
@@ -79,6 +82,8 @@ export default function NumbersPage() {
     searchedNumber === null
       ? searched.filter((row) => matchesFilter(row, filter))
       : searched;
+  // Kept numbers are listed in the order new entrants would take them back
+  if (searchedNumber === null && filter === "kept") shown.sort(byTakeBackOrder);
   // The chip itself depends on the whole board, not the search, so it doesn't
   // come and go while typing
   const noSignCount = board.numbers.filter((row) =>
@@ -105,6 +110,16 @@ export default function NumbersPage() {
               code. Numbers stay with the same person every year, so signs can
               be reused.
             </Text>
+            {board.entriesOpen && (
+              <Text size="sm">
+                Numbers are kept for last year's entrants while entries are
+                open. Once every number from {board.range.min} to{" "}
+                {board.range.max} is taken, a new entrant gets one of those back
+                instead where it can, in the order shown under Kept: entrants or
+                houses that already have another number this year first, then
+                whoever posted the fewest photos last year.
+              </Text>
+            )}
             {!board.entriesOpen && (
               <Text size="sm">
                 Entries are closed, so numbers kept for last year's entrants who
@@ -241,10 +256,11 @@ function NumberTile({
   const state = stateOf(row);
   const color = needsAttention(row) ? "orange" : STATES[state].color;
   const isFree = state === "free";
+  const takeBack = row.reservedFor?.takeBack;
   const label = row.holder
     ? row.holder.name || "No name yet"
     : row.reservedFor
-      ? `Kept for ${row.reservedFor.name || "last year's entrant"}`
+      ? `Kept for ${row.reservedFor.name || "last year's entrant"}${takeBack ? `, ${takeBackLabel(takeBack.position).toLowerCase()}` : ""}`
       : "Free";
   return (
     <UnstyledButton
@@ -331,6 +347,15 @@ function NumberTableRow({ row }: { row: NumberRow }) {
       <Table.Td>
         {holder ? (
           <EntryStatusBadge status={holder.status} labelFrom="sm" />
+        ) : reservedFor?.takeBack ? (
+          <>
+            <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+              {takeBackLabel(reservedFor.takeBack.position)}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {takeBackReason(reservedFor.takeBack)}
+            </Text>
+          </>
         ) : reservedFor ? (
           // The name cell already says it's kept, so phones skip this
           <Text

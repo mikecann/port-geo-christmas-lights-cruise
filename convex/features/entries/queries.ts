@@ -235,6 +235,17 @@ export function entriesQuery(context: ReaderCtx) {
       // The entry the number is for, when it's for one
       forEntryId?: Id<"entries">,
     ) {
+      return (await this.listReclaimable(competition, held, forEntryId)).map(
+        ({ entryNumber }) => entryNumber,
+      );
+    },
+
+    // The same, with why each is where it is, for the admin Numbers page
+    async listReclaimable(
+      competition: Doc<"competitions">,
+      held: Set<number>,
+      forEntryId?: Id<"entries">,
+    ) {
       const kept = await this.listKeptFor(competition);
       if (kept.length === 0) return [];
 
@@ -296,15 +307,13 @@ export function entriesQuery(context: ReaderCtx) {
           photoCount: shown.length,
         });
       }
-      return reclaimable
-        .sort(
-          (a, b) =>
-            Number(b.isOwnHouse) - Number(a.isOwnHouse) ||
-            Number(b.hasAnother) - Number(a.hasAnother) ||
-            a.photoCount - b.photoCount ||
-            a.entryNumber - b.entryNumber,
-        )
-        .map(({ entryNumber }) => entryNumber);
+      return reclaimable.sort(
+        (a, b) =>
+          Number(b.isOwnHouse) - Number(a.isOwnHouse) ||
+          Number(b.hasAnother) - Number(a.hasAnother) ||
+          a.photoCount - b.photoCount ||
+          a.entryNumber - b.entryNumber,
+      );
     },
 
     // The previous entry's number, unless another entry holds it or it's

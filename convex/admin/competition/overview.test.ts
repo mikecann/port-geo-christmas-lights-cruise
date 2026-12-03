@@ -466,6 +466,7 @@ describe("admin numbers", () => {
           approvedAt: Date.now(),
           entryNumber: 2,
           name: "Coming Back",
+          houseAddress: houseAddress("coming-back"),
         },
       });
       const heldId = await insertEntry(ctx, {
@@ -487,7 +488,12 @@ describe("admin numbers", () => {
       {
         entryNumber: 2,
         isOutsideRange: false,
-        reservedFor: { name: "Coming Back", year: 2025, email: "back@x.com" },
+        reservedFor: {
+          name: "Coming Back",
+          year: 2025,
+          email: "back@x.com",
+          takeBack: { position: 1, hasAnother: false, photoCount: 0 },
+        },
       },
       { entryNumber: 3, isOutsideRange: false },
       {
@@ -505,6 +511,82 @@ describe("admin numbers", () => {
       entryNumber: 2,
       isOutsideRange: false,
     });
+  });
+
+  it("shows which kept numbers new entrants take back first, and why", async () => {
+    const t = createConvexTest();
+    const { asAdmin: admin } = await asAdmin(t);
+    await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
+      const movedUserId = await ctx.db.insert("users", {});
+      const movedId = await insertEntry(ctx, {
+        competitionId: past._id,
+        submittedByUserId: movedUserId,
+        state: {
+          kind: "approved",
+          approvedAt: Date.now(),
+          entryNumber: 2,
+          name: "Moved",
+          houseAddress: houseAddress("moved-last-year"),
+        },
+      });
+      await ctx.db.insert("photos", {
+        entryId: movedId,
+        kind: "mock",
+        mockPath: "1.jpg",
+      });
+      await insertEntry(ctx, {
+        competitionId: past._id,
+        submittedByUserId: await ctx.db.insert("users", {}),
+        state: {
+          kind: "approved",
+          approvedAt: Date.now(),
+          entryNumber: 3,
+          name: "No Photos",
+          houseAddress: houseAddress("no-photos"),
+        },
+      });
+      // Outside this year's signs, so never taken back even though its house
+      // has 1 this year and it has no photos
+      await insertEntry(ctx, {
+        competitionId: past._id,
+        submittedByUserId: await ctx.db.insert("users", {}),
+        state: {
+          kind: "approved",
+          approvedAt: Date.now(),
+          entryNumber: 4,
+          name: "Outside",
+          houseAddress: houseAddress("moved-this-year"),
+        },
+      });
+      // On 1 this year, so their old 2 goes first
+      await insertEntry(ctx, {
+        competitionId: current._id,
+        submittedByUserId: movedUserId,
+        state: {
+          kind: "approved",
+          approvedAt: Date.now(),
+          entryNumber: 1,
+          name: "Moved",
+          houseAddress: houseAddress("moved-this-year"),
+        },
+      });
+    });
+
+    const board = await admin.query(api.admin.competition.numbers.list);
+    expect(board.isFull).toBe(true);
+    expect(
+      board.numbers.map((row) => [
+        row.entryNumber,
+        row.reservedFor?.takeBack ?? null,
+      ]),
+    ).toEqual([
+      [1, null],
+      [2, { position: 1, hasAnother: true, photoCount: 1 }],
+      [3, { position: 2, hasAnother: false, photoCount: 0 }],
+      [4, null],
+    ]);
   });
 
   it("puts a number used this year ahead of last year's reservation", () => {
