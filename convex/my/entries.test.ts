@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
 import { api } from "../_generated/api";
 import {
+  createConvexTest,
   createConvexTestWithUser,
   createTestEntry,
+  ensureTestCompetitions,
   getTestUser,
 } from "../features/common/tests/testingHelpers.vitest";
 import { competitions } from "../features/competitions/model";
@@ -203,5 +205,23 @@ describe("submit", () => {
     );
     const entry = await t.query(api.my.entries.find, {});
     expect(entry).toMatchObject({ state: { kind: "draft" } });
+  });
+});
+
+describe("find", () => {
+  // Signing out tells Convex before React unmounts the signed-in parts of the
+  // page, so this runs once more with nobody signed in
+  it("finds no entry for someone who isn't signed in", async () => {
+    const t = createConvexTest();
+    await t.run(ensureTestCompetitions);
+
+    expect(await t.query(api.my.entries.find, {})).toBeNull();
+  });
+
+  it("finds no entry for a session whose user has been deleted", async () => {
+    const { t, user } = await createConvexTestWithUser();
+    await t.run((ctx) => ctx.db.delete(user._id));
+
+    expect(await t.query(api.my.entries.find, {})).toBeNull();
   });
 });
