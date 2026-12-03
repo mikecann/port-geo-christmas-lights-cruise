@@ -1,4 +1,9 @@
-import { userAction, userMutation, userQuery } from "../features/common/auth";
+import {
+  optionalUserQuery,
+  userAction,
+  userMutation,
+  userQuery,
+} from "../features/common/auth";
 import { entries } from "../features/entries/model";
 import { ConvexError, v } from "convex/values";
 import type { GooglePlace } from "../features/map/lib";
@@ -8,13 +13,16 @@ import { competitions } from "../features/competitions/model";
 import { enforceUserRateLimit } from "../features/rateLimits/lib";
 import { photos } from "../features/photos/model";
 
-export const find = userQuery
+// Nobody signed in has no entry. Public pages ask this while signed in, and
+// signing out re-runs it before they stop asking, so it mustn't throw.
+export const find = optionalUserQuery
   .input({})
   .handler(async (context) => {
+    if (!context.user) return null;
     const competition = await competitions.query(context).current();
     return await entries
       .query(context)
-      .forUser(competition._id, context.userId)
+      .forUser(competition._id, context.user._id)
       .find();
   })
   .public();
