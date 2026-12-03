@@ -7,6 +7,7 @@ import {
   DEFAULT_IN_PERSON_AREA,
 } from "../../../shared/constants";
 import {
+  ensureValidEntryNumber,
   ensureValidEntryNumberRange,
   type EntryNumberRange,
 } from "../entries/numbers";
@@ -113,6 +114,22 @@ export const competitions = {
         await ctx.db.patch(competitionId, {
           entryNumberMin: min,
           entryNumberMax: max,
+        });
+      },
+
+      async releaseKeptNumbers(
+        competitionId: Id<"competitions">,
+        entryNumbers: number[],
+      ) {
+        const competition = await competitions
+          .query(ctx)
+          .forCompetition(competitionId)
+          .get();
+        const released = new Set(competition.releasedEntryNumbers);
+        for (const entryNumber of entryNumbers)
+          released.add(ensureValidEntryNumber(entryNumber));
+        await ctx.db.patch("competitions", competitionId, {
+          releasedEntryNumbers: [...released].sort((a, b) => a - b),
         });
       },
 

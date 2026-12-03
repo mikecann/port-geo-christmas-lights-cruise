@@ -34,3 +34,18 @@ export const setCurrentVotingOpen = mutation
     return null;
   })
   .internal();
+
+// Frees numbers kept for last year's entrants who've said they're not
+// entering this year, e.g. `bunx convex run --prod
+// internal/competitions:releaseKeptNumbers '{"entryNumbers":[37]}'`
+export const releaseKeptNumbers = mutation
+  .input({ entryNumbers: v.array(v.number()) })
+  .returns(v.null())
+  .handler(async (ctx, input) => {
+    const competition = await competitions.query(ctx).current();
+    await competitions
+      .mutate(ctx)
+      .releaseKeptNumbers(competition._id, input.entryNumbers);
+    return null;
+  })
+  .internal();
