@@ -47,11 +47,6 @@
       "count": 2
     }
   },
-  "convex/admin/system/lib.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 1
-    }
-  },
   "convex/admin/system/machines.ts": {
     "@convex-dev/explicit-table-ids": {
       "count": 1
@@ -78,9 +73,6 @@
   "convex/features/auth/model.ts": {
     "@convex-dev/explicit-table-ids": {
       "count": 3
-    },
-    "@convex-dev/no-process-env": {
-      "count": 3
     }
   },
   "convex/features/common/auth.ts": {
@@ -101,11 +93,6 @@
   "convex/features/competitions/model.ts": {
     "@convex-dev/explicit-table-ids": {
       "count": 5
-    }
-  },
-  "convex/features/email/model.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 3
     }
   },
   "convex/features/entries/machine.ts": {
@@ -131,11 +118,6 @@
       "count": 1
     }
   },
-  "convex/features/map/lib.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 2
-    }
-  },
   "convex/features/photos/model.ts": {
     "@convex-dev/explicit-table-ids": {
       "count": 9
@@ -147,11 +129,6 @@
   "convex/features/users/model.ts": {
     "@convex-dev/no-collect-in-query": {
       "count": 2
-    }
-  },
-  "convex/features/votes/location.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 1
     }
   },
   "convex/features/votes/model.ts": {
