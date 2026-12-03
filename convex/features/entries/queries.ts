@@ -21,17 +21,13 @@ import { hasFreeNumber, pickEntryNumber } from "./numbers";
 export const holdsNumber = (state: Doc<"entries">["state"]) =>
   state.kind !== "rejected" || state.approvedAt !== undefined;
 
-// A house can come back with a different Google place, or with its address
-// written differently ("4 Sample Cove, Geographe WA 6280, Australia" one year
-// and "4 Sample Cove, Geographe WA, Australia" the next), so it's matched on
-// its place or its street address
+// A house can come back with a different Google place for the same address,
+// so it's matched on either. The whole address has to match: units on
+// different streets can share the part before the first comma.
 const houseKeys = (houseAddress: { address: string; placeId: string }) =>
   [
     houseAddress.placeId,
-    (houseAddress.address.split(",")[0] ?? "")
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, " "),
+    houseAddress.address.trim().toLowerCase().replace(/\s+/g, " "),
   ].filter((key) => key !== "");
 
 export const ENTRY_UNAVAILABLE_MESSAGE =

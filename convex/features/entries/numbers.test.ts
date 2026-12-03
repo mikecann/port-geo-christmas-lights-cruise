@@ -389,7 +389,10 @@ describe("new entrant numbers", () => {
     },
   );
 
-  const lastYearHouse = { address: "4 Sample Cove", placeId: "sample-cove-4" };
+  const lastYearHouse = {
+    address: "4 Sample Cove, Geographe WA 6280, Australia",
+    placeId: "sample-cove-4",
+  };
 
   it.each([
     { by: "account", sameUser: true, house: undefined },
@@ -399,10 +402,10 @@ describe("new entrant numbers", () => {
       house: { ...lastYearHouse, address: "4 Sample Cove, Port Geographe" },
     },
     {
-      by: "street address, when the house's Google place changed",
+      by: "address, when the house's Google place changed",
       sameUser: false,
       house: {
-        address: "4 sample  cove, Geographe WA 6280, Australia",
+        address: "4 sample  cove, geographe WA 6280, Australia ",
         placeId: "sample-cove-4-new",
       },
     },
@@ -450,6 +453,50 @@ describe("new entrant numbers", () => {
       expect(await approve(t, entryId)).toBe(2);
     },
   );
+
+  it("don't match units on different streets as one house", async () => {
+    const t = createConvexTest();
+    const entryId = await t.run(async (ctx) => {
+      const { past, current } = await ensureTestCompetitions(ctx);
+      await ctx.db.patch(current._id, { entryNumberMin: 1, entryNumberMax: 3 });
+      await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 2,
+        house: {
+          address: "Unit 1, 4 Sample Cove, Geographe WA 6280, Australia",
+          placeId: "unit-1-sample-cove-4",
+        },
+      });
+      const withPhotoId = await insertApproved(ctx, {
+        competitionId: past._id,
+        userId: await insertUser(ctx),
+        entryNumber: 3,
+      });
+      await ctx.db.insert("photos", {
+        entryId: withPhotoId,
+        kind: "mock",
+        mockPath: "1.jpg",
+      });
+      await fillRange(ctx, current._id, { min: 1, max: 3 }, [2, 3]);
+      // Waiting for review at unit 1 on another street
+      await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+        house: {
+          address: "Unit 1, 8 Other Street, Geographe WA 6280, Australia",
+          placeId: "unit-1-other-street-8",
+        },
+      });
+      return await insertSubmitted(ctx, {
+        competitionId: current._id,
+        userId: await insertUser(ctx),
+      });
+    });
+
+    // Nobody's waiting for 2, and it has no photos
+    expect(await approve(t, entryId)).toBe(2);
+  });
 
   it("ignore the address on a draft, which hasn't been checked yet", async () => {
     const t = createConvexTest();
