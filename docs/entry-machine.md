@@ -60,7 +60,7 @@ number as its sign is out there.
   submitted --> submitted : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
   submitted --> submitted : RENUMBER(entryNumber) (server) [numberIsFree] / setNumber
   submitted --> submitted : LINK_PREVIOUS(previousEntryId) (admin) [isEarlierApprovedEntry, previousNumberIsFree] / linkPrevious
-  approved --> approved : RENAME(name) (owner) / rename
+  approved --> approved : RENAME(name) (owner) [hasNewName] / rename
   approved --> rejected : REJECT(rejectedReason) (admin) / reject
   approved --> approved : SET_NUMBER(entryNumber) (admin) [numberIsFree] / setNumber
   approved --> approved : RENUMBER(entryNumber) (server) [numberIsFree] / setNumber

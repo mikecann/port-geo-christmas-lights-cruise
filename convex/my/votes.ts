@@ -158,7 +158,7 @@ export const vote = userMutation
     // A dropout or an old token says nothing about where they are, so they
     // try again rather than have an in-person vote land in People's Choice
     const isTransient =
-      (locationCheck === "no_location" && input.geoToken === undefined) ||
+      (locationCheck === "no_location" && !input.geoToken) ||
       locationCheck === "expired" ||
       locationCheck === "invalid" ||
       locationCheck === "reused";

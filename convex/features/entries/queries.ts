@@ -24,11 +24,29 @@ export const holdsNumber = (state: Doc<"entries">["state"]) =>
 // A house can come back with a different Google place for the same address,
 // so it's matched on either. The whole address has to match: units on
 // different streets can share the part before the first comma.
-const houseKeys = (houseAddress: { address: string; placeId: string }) =>
-  [
-    houseAddress.placeId,
-    houseAddress.address.trim().toLowerCase().replace(/\s+/g, " "),
-  ].filter((key) => key !== "");
+const houseKeys = (houseAddress: { address: string; placeId: string }) => {
+  const placeId = houseAddress.placeId.trim();
+  const address = houseAddress.address
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  return [
+    ...(placeId ? [`place:${placeId}`] : []),
+    ...(address ? [`address:${address}`] : []),
+  ];
+};
+
+// Whether an entry is at the house, by Google place or whole address
+export const isAtHouse = (houseAddress: {
+  address: string;
+  placeId: string;
+}) => {
+  const house = houseKeys(houseAddress);
+  return (entry: Doc<"entries">) => {
+    const other = entry.state.houseAddress;
+    return !!other && houseKeys(other).some((key) => house.includes(key));
+  };
+};
 
 export const ENTRY_UNAVAILABLE_MESSAGE =
   "Sorry, that entry isn't available. It may have been removed from the competition.";
@@ -405,28 +423,28 @@ export function entriesQuery(context: ReaderCtx) {
       };
     },
 
-    async findEntriesByPlaceId(
+    // Every entry at the house this competition, matched like
+    // listReclaimableNumbers: on Google place or the whole address, as a
+    // house can come back with a different place. Reads the competition's
+    // entries in full, so old drafts or rejections can't hide a later holder,
+    // and going over the read limit aborts rather than freeing the address.
+    async findEntriesAtHouse(
       competitionId: Id<"competitions">,
-      placeId: string,
+      houseAddress: { address: string; placeId: string },
     ) {
-      return await db
-        .query("entries")
-        .withIndex("by_competitionId_and_homeAddress_placeId", (q) =>
-          q
-            .eq("competitionId", competitionId)
-            .eq("state.houseAddress.placeId", placeId),
-        )
-        .take(100);
+      return (await this.listInCompetition(competitionId)).filter(
+        isAtHouse(houseAddress),
+      );
     },
 
-    async hasEntryWithPlaceIdAlreadyBeenSubmitted(
+    async hasHouseAlreadyBeenSubmitted(
       competitionId: Id<"competitions">,
-      placeId: string,
+      houseAddress: { address: string; placeId: string },
       excludeEntryId?: Id<"entries">,
     ) {
-      const matchedEntries = await this.findEntriesByPlaceId(
+      const matchedEntries = await this.findEntriesAtHouse(
         competitionId,
-        placeId,
+        houseAddress,
       );
 
       const submitted = matchedEntries.filter((e) => {

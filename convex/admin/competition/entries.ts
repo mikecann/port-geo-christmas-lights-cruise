@@ -3,7 +3,7 @@ import {
   competitionAdminQuery,
 } from "../../features/common/auth";
 import { entries } from "../../features/entries/model";
-import { holdsNumber } from "../../features/entries/queries";
+import { holdsNumber, isAtHouse } from "../../features/entries/queries";
 import { isInState } from "../../features/entries/schema";
 import { photos } from "../../features/photos/model";
 import { email } from "../../features/email/model";
@@ -72,13 +72,31 @@ const isNumberOutsideRange = (entry: Doc<"entries">, range: EntryNumberRange) =>
   entry.state.entryNumber !== undefined &&
   isOutsideRange(entry.state.entryNumber, range);
 
+// Each competition's entries, read once per query: the review queue checks
+// every card's house against them
+type CompetitionEntries = (
+  competitionId: Id<"competitions">,
+) => Promise<Doc<"entries">[]>;
+const loadCompetitionEntries = (context: QueryCtx): CompetitionEntries => {
+  const loaded = new Map<Id<"competitions">, Promise<Doc<"entries">[]>>();
+  return (competitionId) => {
+    let rows = loaded.get(competitionId);
+    if (!rows) {
+      rows = entries.query(context).listInCompetition(competitionId);
+      loaded.set(competitionId, rows);
+    }
+    return rows;
+  };
+};
+
 // The house's approved entry in the competition before this one, whoever
 // sent it in. A returning house can come back from a different account (a
 // partner, a new owner), and then the entry looks like a new entrant
 const findLastYearAtAddress = async (
   context: QueryCtx,
   entry: Doc<"entries">,
-  placeId: string,
+  houseAddress: { address: string; placeId: string },
+  competitionEntries: CompetitionEntries,
 ) => {
   const competition = await competitions
     .query(context)
@@ -88,9 +106,9 @@ const findLastYearAtAddress = async (
     .query(context)
     .listBeforeYear(competition.year, 1);
   if (!lastCompetition) return null;
-  const atAddress = await entries
-    .query(context)
-    .findEntriesByPlaceId(lastCompetition._id, placeId);
+  const atAddress = (await competitionEntries(lastCompetition._id)).filter(
+    isAtHouse(houseAddress),
+  );
   const approved = atAddress.find(isInState("approved"));
   return approved ? { entry: approved, year: lastCompetition.year } : null;
 };
@@ -100,22 +118,26 @@ const describeChecks = async (
   context: QueryCtx,
   entry: Doc<"entries">,
   previous: { _id: Id<"entries">; entryNumber: number } | null,
+  competitionEntries: CompetitionEntries,
 ) => {
   const { houseAddress } = entry.state;
   // Rejected entries don't count. Drafts don't block the address when
   // submitting, but two people from one house often both start an entry, so
   // the reviewer should still hear about one
   const sameAddress = houseAddress
-    ? (
-        await entries
-          .query(context)
-          .findEntriesByPlaceId(entry.competitionId, houseAddress.placeId)
-      ).filter(
-        (other) => other._id !== entry._id && other.state.kind !== "rejected",
-      )
+    ? (await competitionEntries(entry.competitionId))
+        .filter(isAtHouse(houseAddress))
+        .filter(
+          (other) => other._id !== entry._id && other.state.kind !== "rejected",
+        )
     : [];
   const pastAtAddress = houseAddress
-    ? await findLastYearAtAddress(context, entry, houseAddress.placeId)
+    ? await findLastYearAtAddress(
+        context,
+        entry,
+        houseAddress,
+        competitionEntries,
+      )
     : null;
   const previousNumberHolder =
     previous &&
@@ -187,6 +209,7 @@ export const list = competitionAdminQuery
       .query(context)
       .listInState(competition._id, input.status);
     const range = competitions.entryNumberRange(competition);
+    const competitionEntries = loadCompetitionEntries(context);
 
     return await Promise.all(
       statusEntries.map(async (entry) => {
@@ -197,7 +220,12 @@ export const list = competitionAdminQuery
           submitter: await describeSubmitter(context, entry),
           previous,
           isNumberOutsideRange: isNumberOutsideRange(entry, range),
-          checks: await describeChecks(context, entry, previous),
+          checks: await describeChecks(
+            context,
+            entry,
+            previous,
+            competitionEntries,
+          ),
         };
       }),
     );
@@ -267,7 +295,12 @@ export const get = competitionAdminQuery
         entry,
         competitions.entryNumberRange(competition),
       ),
-      checks: await describeChecks(context, entry, previous),
+      checks: await describeChecks(
+        context,
+        entry,
+        previous,
+        loadCompetitionEntries(context),
+      ),
       earlierEntries: earlier.map((row) => ({
         _id: row.entry._id,
         year: row.competition.year,
