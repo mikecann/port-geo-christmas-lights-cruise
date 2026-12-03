@@ -94,12 +94,10 @@ export async function repairCurrentReturningEntryNumbersForContext(
   const approvedEntries = await entries
     .query(context)
     .listApproved(competition._id);
-  const currentEntryByNumber = new Map(
-    approvedEntries.map((entry) => [entry.state.entryNumber, entry]),
-  );
+  // The number each returning entrant's entry should go back to
   const pendingRepairs = new Map<
     (typeof approvedEntries)[number]["_id"],
-    { entry: (typeof approvedEntries)[number]; entryNumber: number }
+    number
   >();
 
   for (const entry of approvedEntries) {
@@ -110,10 +108,7 @@ export async function repairCurrentReturningEntryNumbersForContext(
     )
       continue;
 
-    pendingRepairs.set(entry._id, {
-      entry,
-      entryNumber: previousEntry.state.entryNumber,
-    });
+    pendingRepairs.set(entry._id, previousEntry.state.entryNumber);
   }
 
   let repairedCount = 0;
@@ -123,17 +118,19 @@ export async function repairCurrentReturningEntryNumbersForContext(
 
     // A move can free the number needed by another returning entrant, so keep
     // retrying the remaining repairs until a complete pass makes no progress.
-    for (const [entryId, repair] of pendingRepairs) {
-      const conflictingEntry = currentEntryByNumber.get(repair.entryNumber);
-      if (conflictingEntry && conflictingEntry._id !== entryId) continue;
+    for (const [entryId, entryNumber] of pendingRepairs) {
+      // Any entry holding it counts, not just approved ones: a withdrawn
+      // entry's sign is already out there, and an entry that isn't approved
+      // yet can be keeping a returning entrant's number for them
+      if (
+        await entries
+          .query(context)
+          .findHolderOfNumber(competition._id, entryNumber, entryId)
+      )
+        continue;
 
-      currentEntryByNumber.delete(repair.entry.state.entryNumber);
-      currentEntryByNumber.set(repair.entryNumber, repair.entry);
       ensureStepped(
-        await entry.send(context, entryId, {
-          type: "RENUMBER",
-          entryNumber: repair.entryNumber,
-        }),
+        await entry.send(context, entryId, { type: "RENUMBER", entryNumber }),
       );
       pendingRepairs.delete(entryId);
       repairedCount++;

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { api } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
 import {
   createConvexTest,
   createTestStorageId,
   createTestUser,
+  ensureTestCompetitions,
 } from "../features/common/tests/testingHelpers.vitest";
 import type { ConvexTest } from "../features/common/tests/testingHelpers.vitest";
 import { competitions } from "../features/competitions/model";
@@ -159,5 +161,86 @@ describe("public entry lookups by id", () => {
       const response = await t.fetch(`/api/og/entry?entryId=${entryId}`);
       expect(response.status).toBe(404);
     }
+  });
+});
+
+describe("public entry lookups by number", () => {
+  // A number stays on an entry it was rejected with, as a record, so the
+  // same number can pile up rejected uses before it's approved
+  const seedNumberNine = async (
+    t: ConvexTest,
+    { rejectedUses, approved }: { rejectedUses: number; approved: boolean },
+  ) =>
+    await t.run(async (ctx) => {
+      const { current: competition } = await ensureTestCompetitions(ctx);
+      const insert = async (state: Doc<"entries">["state"]) =>
+        ctx.db.insert("entries", {
+          competitionId: competition._id,
+          submittedByUserId: await ctx.db.insert("users", {}),
+          state,
+          stateTimers: [],
+        });
+      const houseAddress = (placeId: string) => ({
+        address: `${placeId} Keel Retreat`,
+        lat: -33.63,
+        lng: 115.39,
+        placeId,
+      });
+      for (let i = 0; i < rejectedUses; i++)
+        await insert({
+          kind: "rejected",
+          submittedAt: Date.now(),
+          rejectedAt: Date.now(),
+          rejectedReason: "Not in Port Geographe",
+          name: `Elsewhere ${i}`,
+          houseAddress: houseAddress(`rejected-${i}`),
+          entryNumber: 9,
+        });
+      if (!approved) return null;
+      return await insert({
+        kind: "approved",
+        submittedAt: Date.now(),
+        approvedAt: Date.now(),
+        name: "Number Nine",
+        houseAddress: houseAddress("approved"),
+        entryNumber: 9,
+      });
+    });
+
+  it.each([0, 9, 10, 11])(
+    "finds the approved entry past %i rejected uses of its number",
+    async (rejectedUses) => {
+      const t = createConvexTest();
+      const approvedId = await seedNumberNine(t, {
+        rejectedUses,
+        approved: true,
+      });
+
+      expect(
+        (await t.query(api.public.entries.findByNumber, { entryNumber: 9 }))
+          ?._id,
+      ).toBe(approvedId);
+      expect(
+        (
+          await t.query(api.public.entries.findByNumberWithPhotos, {
+            entryNumber: 9,
+          })
+        )?.entry._id,
+      ).toBe(approvedId);
+    },
+  );
+
+  it("finds nothing when every use of the number was rejected", async () => {
+    const t = createConvexTest();
+    await seedNumberNine(t, { rejectedUses: 11, approved: false });
+
+    expect(
+      await t.query(api.public.entries.findByNumber, { entryNumber: 9 }),
+    ).toBeNull();
+    expect(
+      await t.query(api.public.entries.findByNumberWithPhotos, {
+        entryNumber: 9,
+      }),
+    ).toBeNull();
   });
 });

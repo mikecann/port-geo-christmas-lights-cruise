@@ -37,6 +37,19 @@ export function ensureIsModifiable(entry: Doc<"entries">) {
 
 export function entriesQuery(context: ReaderCtx) {
   const { db } = context;
+
+  // The competition's entries with a number, oldest first. Rejected entries
+  // keep theirs as a record, so any number of them can come before the one
+  // that holds it: read on until it turns up rather than take a few.
+  const withNumber = (competitionId: Id<"competitions">, entryNumber: number) =>
+    db
+      .query("entries")
+      .withIndex("by_competitionId_and_entryNumber", (q) =>
+        q
+          .eq("competitionId", competitionId)
+          .eq("state.entryNumber", entryNumber),
+      );
+
   return {
     forEntry(entryId: Id<"entries">) {
       return {
@@ -219,25 +232,17 @@ export function entriesQuery(context: ReaderCtx) {
       );
     },
 
-    // This year's entry using the number, rejected ones aside
+    // This year's entry holding the number. Rejected ones don't, unless they
+    // were withdrawn.
     async findHolderOfNumber(
       competitionId: Id<"competitions">,
       entryNumber: number,
       excludeEntryId?: Id<"entries">,
     ) {
-      const withNumber = await db
-        .query("entries")
-        .withIndex("by_competitionId_and_entryNumber", (q) =>
-          q
-            .eq("competitionId", competitionId)
-            .eq("state.entryNumber", entryNumber),
-        )
-        .take(10);
-      return (
-        withNumber.find(
-          (entry) => entry._id !== excludeEntryId && holdsNumber(entry.state),
-        ) ?? null
-      );
+      for await (const entry of withNumber(competitionId, entryNumber))
+        if (entry._id !== excludeEntryId && holdsNumber(entry.state))
+          return entry;
+      return null;
     },
 
     // The number on a house sign. Reserved numbers on entries that aren't
@@ -246,15 +251,9 @@ export function entriesQuery(context: ReaderCtx) {
       competitionId: Id<"competitions">,
       entryNumber: number,
     ) {
-      const withNumber = await db
-        .query("entries")
-        .withIndex("by_competitionId_and_entryNumber", (q) =>
-          q
-            .eq("competitionId", competitionId)
-            .eq("state.entryNumber", entryNumber),
-        )
-        .take(10);
-      return withNumber.find(isInState("approved")) ?? null;
+      for await (const entry of withNumber(competitionId, entryNumber))
+        if (isInState("approved")(entry)) return entry;
+      return null;
     },
 
     async listApproved(competitionId?: Id<"competitions">) {

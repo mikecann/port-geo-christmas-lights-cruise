@@ -5,7 +5,8 @@ import { MAX_ENTRY_NUMBER } from "../../../shared/constants";
 export type EntryNumberRange = { min: number; max: number };
 
 // A random free number in the range. When the range is full it's the lowest
-// free number above it, which admins see flagged as outside the range.
+// free number above it, which admins see flagged as outside the range. It
+// never goes past MAX_ENTRY_NUMBER, as the vote page can't take a longer one.
 export function pickEntryNumber(
   range: EntryNumberRange,
   unavailable: Set<number>,
@@ -17,6 +18,10 @@ export function pickEntryNumber(
 
   let next = range.max + 1;
   while (unavailable.has(next)) next++;
+  if (next > MAX_ENTRY_NUMBER)
+    throw new ConvexError(
+      `No entry number from ${range.min} to ${MAX_ENTRY_NUMBER} is free. Give this entry a number yourself, or lower the first number in Settings.`,
+    );
   return next;
 }
 

@@ -26,9 +26,10 @@ const setNumber = {
     "An admin gives the entry a number of their choosing, if no other entry this year has it.",
 } as const;
 const renumber = {
+  guard: "numberIsFree",
   effect: "setNumber",
   description:
-    "A repair job gives a returning entrant's entry the number they had in an earlier year.",
+    "A repair job gives a returning entrant's entry the number they had in an earlier year, if no other entry this year has it.",
 } as const;
 const linkPrevious = {
   guard: ["isEarlierApprovedEntry", "previousNumberIsFree"],
@@ -155,9 +156,10 @@ export const entry = defineMachine(
         on: {
           APPROVE: {
             to: "approved",
+            guard: "addressIsFree",
             effect: "approve",
             description:
-              "An admin approves it and it gets its number: one it already has, a returning entrant's old one if free, or the next one available.",
+              "An admin approves it, if no other entry holds its address, and it gets its number: one it already has, a returning entrant's old one if free, or the next one available.",
           },
           REJECT: {
             to: "rejected",
@@ -191,9 +193,10 @@ export const entry = defineMachine(
         on: {
           REOPEN: {
             to: "submitted",
+            guard: "addressIsFree",
             effect: "reopen",
             description:
-              "An admin undoes the rejection, so it's back for review; a withdrawn entry keeps its number, and a rejected one gets one when approved.",
+              "An admin undoes the rejection, if no other entry has taken its address since, so it's back for review; a withdrawn entry keeps its number, and a rejected one gets one when approved.",
           },
         },
       },
@@ -357,12 +360,16 @@ export const entry = defineMachine(
         houseAddress: state.houseAddress,
         name: state.name,
         ...withNumber(state.entryNumber),
-        // A withdrawn entry keeps holding its number (its sign is out there)
-        ...(state.kind === "approved" ? { approvedAt: state.approvedAt } : {}),
+        // A withdrawn entry keeps holding its number (its sign is out there),
+        // and so does one turned down again after it was sent back for review
+        ...(state.approvedAt === undefined
+          ? {}
+          : { approvedAt: state.approvedAt }),
       }),
       // Back in the review queue. A rejected entry's old number may have gone
       // to someone else, so approval picks again. A withdrawn one still holds
-      // its number, so it keeps it.
+      // its number, so it keeps it, and keeps when it was approved so another
+      // rejection doesn't let go of the number.
       reopen: async (_ctx, { state }) => ({
         kind: "submitted",
         submittedAt: state.submittedAt,
@@ -370,7 +377,10 @@ export const entry = defineMachine(
         name: state.name,
         ...(state.approvedAt === undefined
           ? {}
-          : withNumber(state.entryNumber)),
+          : {
+              ...withNumber(state.entryNumber),
+              approvedAt: state.approvedAt,
+            }),
       }),
       rename: async (_ctx, { state, event }) => ({
         ...state,
