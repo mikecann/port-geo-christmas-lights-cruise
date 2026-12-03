@@ -2,9 +2,9 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
 import { ensure } from "../../../shared/ensure";
-import { MAX_PHOTOS_PER_ENTRY } from "../../../shared/constants";
 import { match } from "ts-pattern";
 import { competitions } from "../competitions/model";
+import { photos } from "../photos/model";
 import {
   isInState,
   type ApprovedEntryDoc,
@@ -20,6 +20,13 @@ import { pickEntryNumber } from "./numbers";
 // withdrawn after approval: its sign and QR code are already out there.
 export const holdsNumber = (state: Doc<"entries">["state"]) =>
   state.kind !== "rejected" || state.approvedAt !== undefined;
+
+// A house can come back with a different Google place for the same address,
+// so it's matched on either
+const houseKeys = (houseAddress: { address: string; placeId: string }) => [
+  houseAddress.placeId,
+  houseAddress.address.trim().toLowerCase(),
+];
 
 export const ENTRY_UNAVAILABLE_MESSAGE =
   "Sorry, that entry isn't available. It may have been removed from the competition.";
@@ -152,19 +159,22 @@ export function entriesQuery(context: ReaderCtx) {
       return await this.forEntry(entry.previousEntryId).findApproved();
     },
 
-    // Numbers held by the competition's entries, reserved ones included
-    async listHeldNumbers(
-      competitionId: Id<"competitions">,
-      excludeEntryId?: Id<"entries">,
-    ) {
-      const competitionEntries = await db
+    async listInCompetition(competitionId: Id<"competitions">) {
+      return await db
         .query("entries")
         .withIndex("by_competitionId_and_status", (q) =>
           q.eq("competitionId", competitionId),
         )
         .collect();
+    },
+
+    // Numbers held by the competition's entries, reserved ones included
+    async listHeldNumbers(
+      competitionId: Id<"competitions">,
+      excludeEntryId?: Id<"entries">,
+    ) {
       const held = new Set<number>();
-      for (const entry of competitionEntries)
+      for (const entry of await this.listInCompetition(competitionId))
         if (
           entry._id !== excludeEntryId &&
           holdsNumber(entry.state) &&
@@ -194,36 +204,53 @@ export function entriesQuery(context: ReaderCtx) {
       return ownerByNumber;
     },
 
-    // Numbers kept for last year's entrants who haven't entered again, in
-    // the order they're taken back once there's no printed sign left: the
-    // fewest photos of their lights first, then the lowest number
+    // Numbers kept for last year's entrants, in the order they're taken back
+    // once there's no printed sign left. First the ones whose account or
+    // house already has another number this year, then the fewest photos of
+    // their lights, then the lowest number.
     async listReclaimableNumbers(
       competition: Doc<"competitions">,
       held: Set<number>,
     ) {
+      const numberedUsers = new Set<Id<"users">>();
+      const numberedHouses = new Set<string>();
+      // An entry with no number yet, like one sent back for review, takes
+      // its previous entry's number when it's approved
+      const awaited = new Set<Id<"entries">>();
+      for (const entry of await this.listInCompetition(competition._id)) {
+        if (!holdsNumber(entry.state)) continue;
+        if (entry.state.entryNumber === undefined) {
+          const previous = await this.findPreviousOf(entry);
+          if (previous) awaited.add(previous._id);
+          continue;
+        }
+        numberedUsers.add(entry.submittedByUserId);
+        if (entry.state.houseAddress)
+          for (const key of houseKeys(entry.state.houseAddress))
+            numberedHouses.add(key);
+      }
+
       const reclaimable = [];
       for (const entry of await this.listKeptFor(competition)) {
-        if (held.has(entry.state.entryNumber)) continue;
-        // An entry sent back for review holds no number until it's approved
-        // again, when it gets this one back
-        const current = await this.forUser(
-          competition._id,
-          entry.submittedByUserId,
-        ).find();
-        if (current && holdsNumber(current.state)) continue;
-        const photos = await db
-          .query("photos")
-          .withIndex("by_entryId", (q) => q.eq("entryId", entry._id))
-          .take(MAX_PHOTOS_PER_ENTRY);
+        const { entryNumber, houseAddress } = entry.state;
+        if (held.has(entryNumber) || awaited.has(entry._id)) continue;
+        // Only photos people could see: an upload that never finished
+        // doesn't count
+        const shown = await photos.forEntry(entry._id).listPublic(db);
         reclaimable.push({
-          entryNumber: entry.state.entryNumber,
-          photoCount: photos.length,
+          entryNumber,
+          hasAnother:
+            numberedUsers.has(entry.submittedByUserId) ||
+            houseKeys(houseAddress).some((key) => numberedHouses.has(key)),
+          photoCount: shown.length,
         });
       }
       return reclaimable
         .sort(
           (a, b) =>
-            a.photoCount - b.photoCount || a.entryNumber - b.entryNumber,
+            Number(b.hasAnother) - Number(a.hasAnother) ||
+            a.photoCount - b.photoCount ||
+            a.entryNumber - b.entryNumber,
         )
         .map(({ entryNumber }) => entryNumber);
     },
