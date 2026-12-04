@@ -187,10 +187,10 @@ export function useVoteFlow(
     if (phase !== "open")
       return { step: "closed", phase, year: competition.year };
     if (!isAuthenticated) return { step: "signedOut", ...inPersonCheck };
-    // Signed in but nobody there means the account was deleted and the
-    // browser is signing itself out, so wait rather than offer a vote that
-    // would fail with "Please sign in"
-    if (mine === undefined || me === null) return { step: "loading" };
+    // Waits for who they are too: signed in with nobody there means the
+    // account was deleted and the browser is signing itself out, and a vote
+    // offered then would fail with "Please sign in"
+    if (mine === undefined || !me) return { step: "loading" };
     if (mine.isOwnEntry) return { step: "ownEntry" };
 
     return { step: "choose", votes: mine.votes, ...inPersonCheck };
