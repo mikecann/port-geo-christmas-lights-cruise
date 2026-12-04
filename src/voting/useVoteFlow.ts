@@ -12,6 +12,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { measured, track } from "../analytics/client";
 import { useErrorHandler } from "../common/errors";
+import { useMe } from "../auth/useMeHooks";
 import {
   LOCATION_RETRY_MESSAGE,
   peoplesChoiceOnlyReason,
@@ -94,6 +95,7 @@ export function useVoteFlow(
   { presumeSeen = false }: { presumeSeen?: boolean } = {},
 ) {
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
+  const me = useMe();
   const competition = useQuery(api.public.competitions.current, {});
   const mine = useQuery(
     api.my.votes.getForEntry,
@@ -185,7 +187,10 @@ export function useVoteFlow(
     if (phase !== "open")
       return { step: "closed", phase, year: competition.year };
     if (!isAuthenticated) return { step: "signedOut", ...inPersonCheck };
-    if (mine === undefined) return { step: "loading" };
+    // Signed in but nobody there means the account was deleted and the
+    // browser is signing itself out, so wait rather than offer a vote that
+    // would fail with "Please sign in"
+    if (mine === undefined || me === null) return { step: "loading" };
     if (mine.isOwnEntry) return { step: "ownEntry" };
 
     return { step: "choose", votes: mine.votes, ...inPersonCheck };

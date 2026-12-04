@@ -220,11 +220,37 @@ describe("for nobody signed in", () => {
     expect(await t.query(api.my.entries.findPrevious, {})).toBeNull();
   });
 
-  it("finds no entry for a deleted user, even though their entry is left", async () => {
+  it("finds no entry for a deleted user, even though their entries are left", async () => {
     const { t, user } = await createConvexTestWithUser();
+    await t.run(async (ctx) => {
+      const { past } = await ensureTestCompetitions(ctx);
+      await ctx.db.insert("entries", {
+        competitionId: past._id,
+        submittedByUserId: user._id,
+        state: {
+          kind: "approved",
+          submittedAt: Date.now(),
+          approvedAt: Date.now(),
+          entryNumber: 26,
+          name: "Last Year",
+          houseAddress: {
+            address: "35 Keel Retreat",
+            placeId: "house-35",
+            lat: inside.latitude,
+            lng: inside.longitude,
+          },
+        },
+        stateTimers: [],
+      });
+    });
+    // Before the user goes, both are found, so a lookup that trusted the
+    // session's user id would still find them below
+    expect(await t.query(api.my.entries.findPrevious, {})).not.toBeNull();
     await createTestEntry(t, {
       state: { kind: "draft", name: "Left Behind" },
     });
+    expect(await t.query(api.my.entries.find, {})).not.toBeNull();
+
     await t.run((ctx) => ctx.db.delete(user._id));
 
     expect(await t.query(api.my.entries.find, {})).toBeNull();
