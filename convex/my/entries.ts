@@ -2,7 +2,6 @@ import {
   optionalUserQuery,
   userAction,
   userMutation,
-  userQuery,
 } from "../features/common/auth";
 import { entries } from "../features/entries/model";
 import { ConvexError, v } from "convex/values";
@@ -29,13 +28,15 @@ export const find = optionalUserQuery
 
 // A returning entrant's previous entry, shown read-only with its photos. Once
 // they've started this year's entry it's the one that entry is linked to.
-export const findPrevious = userQuery
+// Nobody signed in has none, as with `find`.
+export const findPrevious = optionalUserQuery
   .input({})
   .handler(async (context) => {
+    if (!context.user) return null;
     const competition = await competitions.query(context).current();
     const forUser = entries
       .query(context)
-      .forUser(competition._id, context.userId);
+      .forUser(competition._id, context.user._id);
     const current = await forUser.find();
     const previous = current
       ? await entries.query(context).findPreviousOf(current)

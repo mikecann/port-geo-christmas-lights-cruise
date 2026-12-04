@@ -208,20 +208,26 @@ describe("submit", () => {
   });
 });
 
-describe("find", () => {
-  // Signing out tells Convex before React unmounts the signed-in parts of the
-  // page, so this runs once more with nobody signed in
-  it("finds no entry for someone who isn't signed in", async () => {
+// Pages can still be asking for these as someone signs out, or with a
+// leftover session whose account has gone, so they answer "nothing" rather
+// than throwing
+describe("for nobody signed in", () => {
+  it("finds no entry or previous entry", async () => {
     const t = createConvexTest();
     await t.run(ensureTestCompetitions);
 
     expect(await t.query(api.my.entries.find, {})).toBeNull();
+    expect(await t.query(api.my.entries.findPrevious, {})).toBeNull();
   });
 
-  it("finds no entry for a session whose user has been deleted", async () => {
+  it("finds no entry for a deleted user, even though their entry is left", async () => {
     const { t, user } = await createConvexTestWithUser();
+    await createTestEntry(t, {
+      state: { kind: "draft", name: "Left Behind" },
+    });
     await t.run((ctx) => ctx.db.delete(user._id));
 
     expect(await t.query(api.my.entries.find, {})).toBeNull();
+    expect(await t.query(api.my.entries.findPrevious, {})).toBeNull();
   });
 });
