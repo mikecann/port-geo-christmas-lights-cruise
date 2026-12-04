@@ -238,7 +238,7 @@ export default function NumbersPage() {
                 <Table.Th w={70}>No.</Table.Th>
                 <Table.Th>Who has it</Table.Th>
                 <Table.Th>Status</Table.Th>
-                <Table.Th w={90} ta="center">
+                <Table.Th w={110} ta="center" style={{ whiteSpace: "nowrap" }}>
                   {board.year} sign
                 </Table.Th>
               </Table.Tr>
@@ -445,7 +445,7 @@ function SignTakenCheckbox({
         void setTaken({ entryId, isTaken: event.currentTarget.checked })
       }
       aria-label={`Sign ${entryNumber} taken`}
-      style={{ display: "inline-block" }}
+      style={{ display: "inline-block", verticalAlign: "middle" }}
     />
   );
 }

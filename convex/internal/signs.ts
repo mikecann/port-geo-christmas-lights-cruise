@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import { mutation } from "../features/common/lib";
 import { competitions } from "../features/competitions/model";
 import { holdsNumber } from "../features/entries/queries";
@@ -14,18 +15,19 @@ export const markTakenByNumber = mutation
     const competition = await competitions.query(context).current();
     const matched = [];
     for (const entryNumber of input.entryNumbers) {
-      const holders = (
-        await context.db
-          .query("entries")
-          .withIndex("by_competitionId_and_entryNumber", (q) =>
-            q
-              .eq("competitionId", competition._id)
-              .eq("state.entryNumber", entryNumber),
-          )
-          .take(10)
-      ).filter((e) => holdsNumber(e.state));
-      const entry =
-        holders.find((e) => e.state.kind === "approved") ?? holders[0];
+      // Rejected entries can share the number, so look past them
+      let entry: Doc<"entries"> | undefined;
+      for await (const e of context.db
+        .query("entries")
+        .withIndex("by_competitionId_and_entryNumber", (q) =>
+          q
+            .eq("competitionId", competition._id)
+            .eq("state.entryNumber", entryNumber),
+        )) {
+        if (!holdsNumber(e.state)) continue;
+        entry = e;
+        if (e.state.kind === "approved") break;
+      }
       if (!entry)
         throw new ConvexError(
           `No ${competition.year} entry has number ${entryNumber}.`,

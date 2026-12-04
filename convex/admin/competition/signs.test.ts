@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ensure } from "../../../shared/ensure";
 import { api, internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import {
@@ -77,6 +78,38 @@ describe("sign taken", () => {
       isTaken: false,
     });
     expect(await signTakenFor(asAdmin, 7)).toBe(false);
+  });
+
+  it("won't tick a rejected entry that holds no number", async () => {
+    const { t, asAdmin } = await setup();
+    const rejectedId = await t.run(async (ctx) => {
+      const entry = ensure(await ctx.db.query("entries").first());
+      const userId = await ctx.db.insert("users", {});
+      return ctx.db.insert("entries", {
+        competitionId: entry.competitionId,
+        submittedByUserId: userId,
+        state: {
+          kind: "rejected",
+          rejectedAt: Date.now(),
+          rejectedReason: "Outside the area",
+          submittedAt: Date.now(),
+          name: "Nope",
+          houseAddress: {
+            address: "1 Somewhere",
+            lat: -33.6,
+            lng: 115.4,
+            placeId: "pid-x",
+          },
+        },
+        stateTimers: [],
+      });
+    });
+    await expect(
+      asAdmin.mutation(api.admin.competition.signs.setTaken, {
+        entryId: rejectedId,
+        isTaken: true,
+      }),
+    ).rejects.toThrow("no sign");
   });
 
   it("ticks off a list of numbers, or none if one isn't in use", async () => {

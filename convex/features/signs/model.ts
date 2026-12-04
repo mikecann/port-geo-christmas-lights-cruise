@@ -1,5 +1,13 @@
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { holdsNumber } from "../entries/queries";
+
+const findForEntry = (context: QueryCtx, entryId: Id<"entries">) =>
+  context.db
+    .query("signPickups")
+    .withIndex("by_entryId", (q) => q.eq("entryId", entryId))
+    .unique();
 
 export const signPickups = {
   // Entries in this competition whose sign has been collected
@@ -23,10 +31,12 @@ export const signPickups = {
     entry: Doc<"entries">,
     isTaken: boolean,
   ) => {
-    const existing = await context.db
-      .query("signPickups")
-      .withIndex("by_entryId", (q) => q.eq("entryId", entry._id))
-      .unique();
+    // Only an entry holding a number has a sign to collect
+    if (isTaken && !holdsNumber(entry.state))
+      throw new ConvexError(
+        "This entry doesn't have a number, so it has no sign.",
+      );
+    const existing = await findForEntry(context, entry._id);
     if (isTaken && !existing)
       await context.db.insert("signPickups", {
         competitionId: entry.competitionId,
@@ -35,5 +45,11 @@ export const signPickups = {
       });
     if (!isTaken && existing)
       await context.db.delete("signPickups", existing._id);
+  },
+
+  // When the entry itself is deleted
+  forget: async (context: MutationCtx, entryId: Id<"entries">) => {
+    const existing = await findForEntry(context, entryId);
+    if (existing) await context.db.delete("signPickups", existing._id);
   },
 };

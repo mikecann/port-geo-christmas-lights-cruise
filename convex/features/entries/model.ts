@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { signPickups } from "../signs/model";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { internal } from "../../../shared/api";
@@ -129,6 +130,7 @@ export const entries = {
             await query.get();
             await photos.forEntry(entryId).deleteAll(context);
             await votes.forEntry(entryId).deleteAll(context.db);
+            await signPickups.forget(context, entryId);
             await context.runMutation(internal.entries.purge, { entryId });
           },
 

@@ -28,9 +28,9 @@ export const stateOf = (row: NumberRow): NumberState => {
 export const needsAttention = (row: NumberRow) =>
   row.isOutsideRange && stateOf(row) !== "free";
 
-// In use, and nobody has collected the sign yet
+// In use with a printed sign nobody has collected yet
 export const isSignNotTaken = (row: NumberRow) =>
-  row.holder !== undefined && !row.holder.isSignTaken;
+  row.holder !== undefined && !row.holder.isSignTaken && !row.isOutsideRange;
 
 type TakeBack = NonNullable<NonNullable<NumberRow["reservedFor"]>["takeBack"]>;
 
