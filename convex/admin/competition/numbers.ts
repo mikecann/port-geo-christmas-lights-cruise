@@ -1,6 +1,7 @@
 import { competitionAdminQuery } from "../../features/common/auth";
 import { competitions } from "../../features/competitions/model";
 import { entries } from "../../features/entries/model";
+import { signPickups } from "../../features/signs/model";
 import { holdsNumber } from "../../features/entries/queries";
 import {
   describeNumbers,
@@ -31,8 +32,13 @@ export const list = competitionAdminQuery
         status: EntryStateKind;
         // So the page's search finds holders by email, like Entries does
         email?: string;
+        isSignTaken: boolean;
       }
     >();
+    const signTaken = await signPickups.listTakenEntryIds(
+      context,
+      competition._id,
+    );
     for (const entry of competitionEntries)
       if (holdsNumber(entry.state) && entry.state.entryNumber !== undefined) {
         const submitter = await context.db.get(entry.submittedByUserId);
@@ -41,6 +47,7 @@ export const list = competitionAdminQuery
           name: entry.state.name ?? "",
           status: entry.state.kind,
           email: submitter?.email,
+          isSignTaken: signTaken.has(entry._id),
         });
       }
 
@@ -98,6 +105,7 @@ export const list = competitionAdminQuery
     const unavailable = new Set([...held, ...ownerByNumber.keys()]);
 
     return {
+      year: competition.year,
       range,
       entriesOpen: competition.entriesOpen,
       // New entrants are taking kept numbers back

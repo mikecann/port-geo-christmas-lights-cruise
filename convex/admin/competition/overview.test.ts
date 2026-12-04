@@ -501,7 +501,12 @@ describe("admin numbers", () => {
       {
         entryNumber: 40,
         isOutsideRange: true,
-        holder: { entryId: heldId, name: "Old Number", status: "approved" },
+        holder: {
+          entryId: heldId,
+          name: "Old Number",
+          status: "approved",
+          isSignTaken: false,
+        },
       },
     ]);
 
