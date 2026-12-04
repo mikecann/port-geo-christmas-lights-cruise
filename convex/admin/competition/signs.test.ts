@@ -37,6 +37,32 @@ const insertApproved = (
     }),
   );
 
+// Rejected and never approved, so it holds no number even if it has one
+const insertRejected = (t: ConvexTest, entryNumber: number) =>
+  t.run(async (ctx) => {
+    const entry = ensure(await ctx.db.query("entries").first());
+    const userId = await ctx.db.insert("users", {});
+    return ctx.db.insert("entries", {
+      competitionId: entry.competitionId,
+      submittedByUserId: userId,
+      state: {
+        kind: "rejected",
+        rejectedAt: Date.now(),
+        rejectedReason: "Outside the area",
+        submittedAt: Date.now(),
+        name: "Nope",
+        entryNumber,
+        houseAddress: {
+          address: "1 Somewhere",
+          lat: -33.6,
+          lng: 115.4,
+          placeId: `pid-rejected-${entryNumber}`,
+        },
+      },
+      stateTimers: [],
+    });
+  });
+
 const setup = async () => {
   const t = createConvexTest();
   const { current } = await t.run((ctx) => ensureTestCompetitions(ctx));
@@ -82,28 +108,7 @@ describe("sign taken", () => {
 
   it("won't tick a rejected entry that holds no number", async () => {
     const { t, asAdmin } = await setup();
-    const rejectedId = await t.run(async (ctx) => {
-      const entry = ensure(await ctx.db.query("entries").first());
-      const userId = await ctx.db.insert("users", {});
-      return ctx.db.insert("entries", {
-        competitionId: entry.competitionId,
-        submittedByUserId: userId,
-        state: {
-          kind: "rejected",
-          rejectedAt: Date.now(),
-          rejectedReason: "Outside the area",
-          submittedAt: Date.now(),
-          name: "Nope",
-          houseAddress: {
-            address: "1 Somewhere",
-            lat: -33.6,
-            lng: 115.4,
-            placeId: "pid-x",
-          },
-        },
-        stateTimers: [],
-      });
-    });
+    const rejectedId = await insertRejected(t, 99);
     await expect(
       asAdmin.mutation(api.admin.competition.signs.setTaken, {
         entryId: rejectedId,
@@ -114,6 +119,8 @@ describe("sign taken", () => {
 
   it("ticks off a list of numbers, or none if one isn't in use", async () => {
     const { t, asAdmin } = await setup();
+    // A rejected entry sharing #7 doesn't hide the entry that holds it
+    await insertRejected(t, 7);
     await expect(
       t.mutation(internal.internal.signs.markTakenByNumber, {
         entryNumbers: [7, 8],
@@ -126,5 +133,23 @@ describe("sign taken", () => {
     });
     expect(marked).toEqual([{ entryNumber: 7, name: "Entry 7" }]);
     expect(await signTakenFor(asAdmin, 7)).toBe(true);
+  });
+
+  it("drops the tick when the entry is deleted", async () => {
+    const { t, asAdmin, entryId } = await setup();
+    await asAdmin.mutation(api.admin.competition.signs.setTaken, {
+      entryId,
+      isTaken: true,
+    });
+    const systemAdmin = await createTestUser(t, {
+      user: { isSystemAdmin: true },
+    });
+    await signInAsTestUser(t, systemAdmin).mutation(
+      api.admin.system.entries.deleteById,
+      { entryId },
+    );
+    expect(await t.run((ctx) => ctx.db.query("signPickups").collect())).toEqual(
+      [],
+    );
   });
 });
