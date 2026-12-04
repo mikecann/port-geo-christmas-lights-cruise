@@ -3,6 +3,7 @@ import {
   Box,
   Card,
   Center,
+  Checkbox,
   Chip,
   Group,
   Loader,
@@ -17,7 +18,9 @@ import { IconSearch } from "@tabler/icons-react";
 import { useQuery } from "convex/react";
 import { Fragment, useState } from "react";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { routes } from "../../../routes";
+import { useErrorCatchingMutation } from "../../../common/errors";
 import { InfoTip, PageHeader } from "../../PageHeader";
 import EntryStatusBadge from "../../EntryStatusBadge";
 import EntryNumberCell from "../entries/EntryNumberCell";
@@ -25,6 +28,7 @@ import {
   NUMBER_STATES as STATES,
   byTakeBackOrder,
   collapseRuns,
+  isSignNotTaken,
   takeBackLabel,
   takeBackReason,
   needsAttention,
@@ -33,10 +37,28 @@ import {
   type NumberState as State,
 } from "./numberState";
 
-type Filter = State | "noSign";
+type Filter = State | "noSign" | "signNotTaken";
 
 const matchesFilter = (row: NumberRow, filter: Filter) =>
-  filter === "noSign" ? needsAttention(row) : stateOf(row) === filter;
+  filter === "noSign"
+    ? needsAttention(row)
+    : filter === "signNotTaken"
+      ? isSignNotTaken(row)
+      : stateOf(row) === filter;
+
+const filterLabel = (filter: Filter) =>
+  filter === "noSign"
+    ? "No sign"
+    : filter === "signNotTaken"
+      ? "Sign not taken"
+      : STATES[filter].label;
+
+const filterColor = (filter: Filter) =>
+  filter === "noSign"
+    ? "orange"
+    : filter === "signNotTaken"
+      ? "yellow"
+      : STATES[filter].color;
 
 // A plain number finds just that number whatever the filter, which is also
 // how tapping a tile in the grid works
@@ -93,6 +115,7 @@ export default function NumbersPage() {
     "inUse",
     "kept",
     "free",
+    "signNotTaken",
     // Only worth a chip when there's something to sort out
     ...(noSignCount > 0 ? (["noSign"] as const) : []),
   ];
@@ -170,8 +193,8 @@ export default function NumbersPage() {
             {filters.map((f) => (
               <Chip key={f} value={f} variant="light" size="sm">
                 <Group component="span" gap={6} wrap="nowrap">
-                  <Dot color={f === "noSign" ? "orange" : STATES[f].color} />
-                  {f === "noSign" ? "No sign" : STATES[f].label}
+                  <Dot color={filterColor(f)} />
+                  {filterLabel(f)}
                   <Text span c="dimmed" size="sm">
                     {countFor(f)}
                   </Text>
@@ -215,6 +238,9 @@ export default function NumbersPage() {
                 <Table.Th w={70}>No.</Table.Th>
                 <Table.Th>Who has it</Table.Th>
                 <Table.Th>Status</Table.Th>
+                <Table.Th w={90} ta="center">
+                  {board.year} sign
+                </Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -302,7 +328,7 @@ function NumberTableRow({ row }: { row: NumberRow }) {
       // real link for keyboards and new tabs
       onClick={(event) => {
         if (!open) return;
-        if ((event.target as HTMLElement).closest("a")) return;
+        if ((event.target as HTMLElement).closest("a, input, label")) return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         if (window.getSelection()?.toString()) return;
@@ -368,7 +394,59 @@ function NumberTableRow({ row }: { row: NumberRow }) {
           </Text>
         ) : null}
       </Table.Td>
+      <Table.Td ta="center">
+        {holder && (
+          <SignTakenCheckbox
+            entryId={holder.entryId}
+            entryNumber={row.entryNumber}
+            isTaken={holder.isSignTaken}
+          />
+        )}
+      </Table.Td>
     </Table.Tr>
+  );
+}
+
+// Ticks at once; the list query catches up when the change lands
+function SignTakenCheckbox({
+  entryId,
+  entryNumber,
+  isTaken,
+}: {
+  entryId: Id<"entries">;
+  entryNumber: number;
+  isTaken: boolean;
+}) {
+  const [setTakenMutation] = useErrorCatchingMutation(
+    api.admin.competition.signs.setTaken,
+  );
+  const setTaken = setTakenMutation.withOptimisticUpdate(
+    (store, { entryId, isTaken }) => {
+      const board = store.getQuery(api.admin.competition.numbers.list, {});
+      if (!board) return;
+      store.setQuery(
+        api.admin.competition.numbers.list,
+        {},
+        {
+          ...board,
+          numbers: board.numbers.map((row) =>
+            row.holder?.entryId === entryId
+              ? { ...row, holder: { ...row.holder, isSignTaken: isTaken } }
+              : row,
+          ),
+        },
+      );
+    },
+  );
+  return (
+    <Checkbox
+      checked={isTaken}
+      onChange={(event) =>
+        void setTaken({ entryId, isTaken: event.currentTarget.checked })
+      }
+      aria-label={`Sign ${entryNumber} taken`}
+      style={{ display: "inline-block" }}
+    />
   );
 }
 

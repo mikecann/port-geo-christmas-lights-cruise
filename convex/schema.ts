@@ -8,6 +8,7 @@ import { typedV } from "convex-helpers/validators";
 import { createBuilder } from "fluent-convex";
 import type { DataModel } from "./_generated/dataModel";
 import { competitionTable } from "./features/competitions/schema";
+import { signPickupTable } from "./features/signs/schema";
 
 const schema = defineSchema({
   ...authTables,
@@ -17,6 +18,7 @@ const schema = defineSchema({
   usedGeoTokens: usedGeoTokenTable,
   photos: photoTable,
   competitions: competitionTable,
+  signPickups: signPickupTable,
 });
 
 export default schema;

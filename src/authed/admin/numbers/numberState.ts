@@ -28,6 +28,10 @@ export const stateOf = (row: NumberRow): NumberState => {
 export const needsAttention = (row: NumberRow) =>
   row.isOutsideRange && stateOf(row) !== "free";
 
+// In use, and nobody has collected the sign yet
+export const isSignNotTaken = (row: NumberRow) =>
+  row.holder !== undefined && !row.holder.isSignTaken;
+
 type TakeBack = NonNullable<NonNullable<NumberRow["reservedFor"]>["takeBack"]>;
 
 // Where a kept number is in line to go to a new entrant once every printed

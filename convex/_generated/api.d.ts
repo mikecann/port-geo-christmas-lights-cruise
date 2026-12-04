@@ -12,6 +12,7 @@ import type * as admin_competition_competitions from "../admin/competition/compe
 import type * as admin_competition_entries from "../admin/competition/entries.js";
 import type * as admin_competition_numbers from "../admin/competition/numbers.js";
 import type * as admin_competition_photos from "../admin/competition/photos.js";
+import type * as admin_competition_signs from "../admin/competition/signs.js";
 import type * as admin_competition_users from "../admin/competition/users.js";
 import type * as admin_competition_votes from "../admin/competition/votes.js";
 import type * as admin_system_data from "../admin/system/data.js";
@@ -38,6 +39,7 @@ import type * as features_map_lib from "../features/map/lib.js";
 import type * as features_photos_lib from "../features/photos/lib.js";
 import type * as features_photos_model from "../features/photos/model.js";
 import type * as features_rateLimits_lib from "../features/rateLimits/lib.js";
+import type * as features_signs_model from "../features/signs/model.js";
 import type * as features_users_model from "../features/users/model.js";
 import type * as features_votes_lib from "../features/votes/lib.js";
 import type * as features_votes_location from "../features/votes/location.js";
@@ -48,6 +50,7 @@ import type * as internal_cleanup from "../internal/cleanup.js";
 import type * as internal_competitions from "../internal/competitions.js";
 import type * as internal_entries from "../internal/entries.js";
 import type * as internal_photos from "../internal/photos.js";
+import type * as internal_signs from "../internal/signs.js";
 import type * as internal_users from "../internal/users.js";
 import type * as machines from "../machines.js";
 import type * as migrations_entryState from "../migrations/entryState.js";
@@ -73,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   "admin/competition/entries": typeof admin_competition_entries;
   "admin/competition/numbers": typeof admin_competition_numbers;
   "admin/competition/photos": typeof admin_competition_photos;
+  "admin/competition/signs": typeof admin_competition_signs;
   "admin/competition/users": typeof admin_competition_users;
   "admin/competition/votes": typeof admin_competition_votes;
   "admin/system/data": typeof admin_system_data;
@@ -99,6 +103,7 @@ declare const fullApi: ApiFromModules<{
   "features/photos/lib": typeof features_photos_lib;
   "features/photos/model": typeof features_photos_model;
   "features/rateLimits/lib": typeof features_rateLimits_lib;
+  "features/signs/model": typeof features_signs_model;
   "features/users/model": typeof features_users_model;
   "features/votes/lib": typeof features_votes_lib;
   "features/votes/location": typeof features_votes_location;
@@ -109,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   "internal/competitions": typeof internal_competitions;
   "internal/entries": typeof internal_entries;
   "internal/photos": typeof internal_photos;
+  "internal/signs": typeof internal_signs;
   "internal/users": typeof internal_users;
   machines: typeof machines;
   "migrations/entryState": typeof migrations_entryState;

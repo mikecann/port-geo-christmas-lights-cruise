@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { api, internal } from "../../_generated/api";
+import type { Id } from "../../_generated/dataModel";
+import {
+  createConvexTest,
+  createTestUser,
+  ensureTestCompetitions,
+  signInAsTestUser,
+} from "../../features/common/tests/testingHelpers.vitest";
+import type { ConvexTest } from "../../features/common/tests/testingHelpers.vitest";
+
+const insertApproved = (
+  t: ConvexTest,
+  competitionId: Id<"competitions">,
+  userId: Id<"users">,
+  entryNumber: number,
+) =>
+  t.run((ctx) =>
+    ctx.db.insert("entries", {
+      competitionId,
+      submittedByUserId: userId,
+      state: {
+        kind: "approved",
+        submittedAt: Date.now(),
+        approvedAt: Date.now(),
+        entryNumber,
+        name: `Entry ${entryNumber}`,
+        houseAddress: {
+          address: `${entryNumber} Keel Retreat`,
+          lat: -33.633,
+          lng: 115.39,
+          placeId: `pid-${entryNumber}`,
+        },
+      },
+      stateTimers: [],
+    }),
+  );
+
+const setup = async () => {
+  const t = createConvexTest();
+  const { current } = await t.run((ctx) => ensureTestCompetitions(ctx));
+  const admin = await createTestUser(t, {
+    user: { isCompetitionAdmin: true },
+  });
+  const entrant = await createTestUser(t);
+  const entryId = await insertApproved(t, current._id, entrant._id, 7);
+  return { t, asAdmin: signInAsTestUser(t, admin), entryId };
+};
+
+const signTakenFor = async (
+  asAdmin: ReturnType<typeof signInAsTestUser>,
+  entryNumber: number,
+) => {
+  const board = await asAdmin.query(api.admin.competition.numbers.list, {});
+  return board.numbers.find((row) => row.entryNumber === entryNumber)?.holder
+    ?.isSignTaken;
+};
+
+describe("sign taken", () => {
+  it("ticks and unticks an entry's sign", async () => {
+    const { asAdmin, entryId } = await setup();
+    expect(await signTakenFor(asAdmin, 7)).toBe(false);
+
+    await asAdmin.mutation(api.admin.competition.signs.setTaken, {
+      entryId,
+      isTaken: true,
+    });
+    // Ticking twice doesn't add a second record
+    await asAdmin.mutation(api.admin.competition.signs.setTaken, {
+      entryId,
+      isTaken: true,
+    });
+    expect(await signTakenFor(asAdmin, 7)).toBe(true);
+
+    await asAdmin.mutation(api.admin.competition.signs.setTaken, {
+      entryId,
+      isTaken: false,
+    });
+    expect(await signTakenFor(asAdmin, 7)).toBe(false);
+  });
+
+  it("ticks off a list of numbers, or none if one isn't in use", async () => {
+    const { t, asAdmin } = await setup();
+    await expect(
+      t.mutation(internal.internal.signs.markTakenByNumber, {
+        entryNumbers: [7, 8],
+      }),
+    ).rejects.toThrow("number 8");
+    expect(await signTakenFor(asAdmin, 7)).toBe(false);
+
+    const marked = await t.mutation(internal.internal.signs.markTakenByNumber, {
+      entryNumbers: [7],
+    });
+    expect(marked).toEqual([{ entryNumber: 7, name: "Entry 7" }]);
+    expect(await signTakenFor(asAdmin, 7)).toBe(true);
+  });
+});
