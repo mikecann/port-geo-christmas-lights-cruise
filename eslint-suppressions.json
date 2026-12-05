@@ -278,14 +278,6 @@
       "count": 2
     }
   },
-  "src/common/layout/UserAvatarDropdown.tsx": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "mikecann-lint/click-shows-progress": {
-      "count": 1
-    }
-  },
   "src/entries/EntryHeader.tsx": {
     "mikecann-lint/click-shows-progress": {
       "count": 1

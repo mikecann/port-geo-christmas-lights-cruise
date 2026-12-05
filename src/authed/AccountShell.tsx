@@ -107,9 +107,21 @@ export default function AccountShell({
           </Group>
           <Group gap="sm" wrap="nowrap">
             {waiting ? (
-              <Anchor {...routes.admin().link} underline="never">
-                <Badge color="blue" variant="filled" size="lg" tt="none">
-                  {waiting} to review
+              // Just the count, so it fits beside your picture on a small phone
+              <Anchor
+                {...routes.admin().link}
+                underline="never"
+                aria-label={`${waiting} to review`}
+                title={`${waiting} to review`}
+              >
+                <Badge
+                  color="blue"
+                  variant="filled"
+                  size="lg"
+                  tt="none"
+                  leftSection={<IconClipboardList size={14} />}
+                >
+                  {waiting}
                 </Badge>
               </Anchor>
             ) : null}

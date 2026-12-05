@@ -1,18 +1,6 @@
-import { useState } from "react";
-import {
-  Avatar,
-  Button,
-  Divider,
-  Drawer,
-  Loader,
-  NavLink,
-  Stack,
-} from "@mantine/core";
-import { IconLogout } from "@tabler/icons-react";
+import { Avatar, Button, Divider, Drawer, NavLink, Stack } from "@mantine/core";
 import { Unauthenticated } from "convex/react";
-import { useAuthActions } from "@convex-dev/auth/react";
 import { useMe } from "../../auth/useMeHooks";
-import { useErrorHandler } from "../errors";
 import { routes } from "../../routes";
 import { useSiteItems, type MenuItemData as Item } from "./useSiteItems";
 
@@ -86,34 +74,6 @@ export function MenuLink({ item }: { item: Item }) {
       py={10}
       style={{ borderRadius: "var(--mantine-radius-md)" }}
       aria-current={item.isActive ? "page" : undefined}
-    />
-  );
-}
-
-export function SignOutLink() {
-  const { signOut } = useAuthActions();
-  const onApiError = useErrorHandler();
-  const [signingOut, setSigningOut] = useState(false);
-  return (
-    <NavLink
-      component="button"
-      label="Sign out"
-      leftSection={<IconLogout size={20} stroke={1.6} />}
-      rightSection={signingOut ? <Loader size="xs" color="red" /> : null}
-      disabled={signingOut}
-      c="red.5"
-      fz="md"
-      py={10}
-      style={{ borderRadius: "var(--mantine-radius-md)" }}
-      onClick={() => {
-        setSigningOut(true);
-        signOut()
-          .then(() => routes.home().push())
-          .catch((error: unknown) => {
-            setSigningOut(false);
-            onApiError(error);
-          });
-      }}
     />
   );
 }
