@@ -1,14 +1,13 @@
 import * as React from "react";
-import { Loader, Button, UnstyledButton } from "@mantine/core";
+import { Loader, Button } from "@mantine/core";
 import { routeGroups, routes, useRoute } from "../../routes";
 import { UserAvatarDropdown } from "./UserAvatarDropdown";
-import { MeAvatar } from "./PhoneMenu";
 import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
 
-// onAvatarClick: on a phone your picture opens the side menu instead of
-// its own dropdown, so there's only ever one menu
-export const MeOrSignIn: React.FC<{ onAvatarClick?: () => void }> = ({
-  onAvatarClick,
+// onMenuOpen: on a phone, opening your menu closes the site's side menu, so
+// only one is ever open
+export const MeOrSignIn: React.FC<{ onMenuOpen?: () => void }> = ({
+  onMenuOpen,
 }) => {
   const route = useRoute();
   // Nothing to sign in to from the sign-in page itself, and on the vote
@@ -19,13 +18,7 @@ export const MeOrSignIn: React.FC<{ onAvatarClick?: () => void }> = ({
   return (
     <>
       <Authenticated>
-        {onAvatarClick ? (
-          <UnstyledButton onClick={onAvatarClick} aria-label="Menu">
-            <MeAvatar />
-          </UnstyledButton>
-        ) : (
-          <UserAvatarDropdown />
-        )}
+        <UserAvatarDropdown onOpen={onMenuOpen} />
       </Authenticated>
       <Unauthenticated>
         {hideSignIn ? null : (

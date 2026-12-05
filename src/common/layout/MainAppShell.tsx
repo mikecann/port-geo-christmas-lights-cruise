@@ -74,8 +74,9 @@ export function MainAppShell({ children }: MobileNavbarProps) {
                 <MeOrSignIn />
               </Group>
               <Group gap={0} hiddenFrom="sm">
-                {/* On a phone your picture opens the one menu, PhoneMenu */}
-                <MeOrSignIn onAvatarClick={toggle} />
+                {/* Your picture opens your own menu; the burger opens the
+                    site's, PhoneMenu */}
+                <MeOrSignIn onMenuOpen={close} />
               </Group>
             </Group>
           </Group>

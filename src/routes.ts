@@ -77,20 +77,8 @@ export const { RouteProvider, useRoute, routes } = createRouter({
 });
 
 export const routeGroups = {
-  authed: createGroup([
-    routes.settings,
-    routes.myEntries,
-    routes.myVotes,
-    routes.admin,
-    routes.adminEntries,
-    routes.adminEntry,
-    routes.adminNumbers,
-    routes.adminVotes,
-    routes.adminPeople,
-    routes.adminSettings,
-    routes.adminSystem,
-    routes.adminMachines,
-  ]),
+  // Your own pages, behind your picture
+  yours: createGroup([routes.settings, routes.myEntries, routes.myVotes]),
   map: createGroup([routes.map, routes.mapEntry]),
   entry: createGroup([routes.entry, routes.entryVote]),
   // Full-screen pages, without the footer
