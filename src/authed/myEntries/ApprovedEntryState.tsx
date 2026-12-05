@@ -1,5 +1,5 @@
 import {
-  Anchor,
+  Button,
   Card,
   Stack,
   Text,
@@ -9,12 +9,7 @@ import {
   Tooltip,
   List,
 } from "@mantine/core";
-import {
-  IconPencil,
-  IconCheck,
-  IconX,
-  IconChevronRight,
-} from "@tabler/icons-react";
+import { IconPencil, IconCheck, IconX, IconShare } from "@tabler/icons-react";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import type { Doc } from "../../../convex/_generated/dataModel";
@@ -28,6 +23,7 @@ import EntryCardHeader from "./EntryCardHeader";
 import EntryStatusBadge from "../EntryStatusBadge";
 import EntryNameLabel from "./EntryNameLabel";
 import { approvedNextSteps } from "./nextSteps";
+import { useShareEntry } from "../../entries/useShareEntry";
 
 interface ApprovedEntryStateProps {
   entry: Doc<"entries">;
@@ -40,6 +36,16 @@ export default function ApprovedEntryState({ entry }: ApprovedEntryStateProps) {
   const competition = useQuery(api.public.competitions.current, {});
   const steps = approvedNextSteps(
     competition ? eventForYear(competition.year) : null,
+  );
+
+  // Entrants share their place from here, the same way as from its page
+  const { share, modal } = useShareEntry(
+    {
+      name: entry.state.name || "Your entry",
+      competitionId: entry.competitionId,
+      entryNumber: entry.state.entryNumber ?? 0,
+    },
+    entry._id,
   );
 
   const [updateEntry, isSaving] = useErrorCatchingMutation(
@@ -132,6 +138,24 @@ export default function ApprovedEntryState({ entry }: ApprovedEntryStateProps) {
           {entry.state.houseAddress?.address}
         </Text>
 
+        <Group gap="sm" wrap="nowrap">
+          <Button
+            leftSection={<IconShare size={16} />}
+            flex={1}
+            // eslint-disable-next-line mikecann-lint/click-shows-progress -- opens the share sheet or list at once
+            onClick={() => void share()}
+          >
+            Share my entry
+          </Button>
+          <Button
+            component="a"
+            {...routes.entry({ entryId: entry._id }).link}
+            variant="default"
+          >
+            View
+          </Button>
+        </Group>
+
         <Stack gap={6}>
           <Text size="sm" fw={500}>
             What happens next
@@ -141,18 +165,11 @@ export default function ApprovedEntryState({ entry }: ApprovedEntryStateProps) {
               <List.Item key={step}>{step}</List.Item>
             ))}
           </List>
-          <Anchor
-            size="sm"
-            {...routes.entry({ entryId: entry._id }).link}
-            style={{ display: "inline-flex", alignItems: "center", gap: 2 }}
-          >
-            See it on the site
-            <IconChevronRight size={14} />
-          </Anchor>
         </Stack>
 
         <PhotoSection photos={photos} canUpload={true} canRemove={true} />
       </Stack>
+      {modal}
     </Card>
   );
 }

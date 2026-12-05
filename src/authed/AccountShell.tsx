@@ -3,7 +3,6 @@ import { Suspense, useEffect } from "react";
 import {
   Anchor,
   AppShell,
-  Avatar,
   Badge,
   Box,
   Burger,
@@ -12,41 +11,34 @@ import {
   Divider,
   Group,
   Loader,
-  Menu,
   NavLink,
   Stack,
   Text,
-  UnstyledButton,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
   IconAlertTriangle,
   IconChartBar,
-  IconChristmasTree,
   IconClipboardList,
   IconExternalLink,
   IconGitBranch,
   IconHash,
-  IconHeart,
   IconLayoutDashboard,
-  IconLogout,
   IconSettings,
-  IconUserCircle,
   IconUsers,
 } from "@tabler/icons-react";
-import { useAuthActions } from "@convex-dev/auth/react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import type { Link, Route } from "type-route";
 import { api } from "../../convex/_generated/api";
 import { useMe } from "../auth/useMeHooks";
-import { useErrorHandler } from "../common/errors";
 import { routes, type routeGroups } from "../routes";
 import { InfoTip } from "./PageHeader";
-import { MenuLink, SignOutLink } from "../common/layout/PhoneMenu";
+import { MeAvatar, MenuLink } from "../common/layout/PhoneMenu";
+import { UserAvatarDropdown } from "../common/layout/UserAvatarDropdown";
 import { useSiteItems } from "../common/layout/useSiteItems";
 
-type AuthedRoute = Route<typeof routeGroups.authed>;
+type AuthedRoute = Route<typeof routeGroups.admin>;
 type AuthedRouteName = AuthedRoute["name"];
 
 type NavItem = {
@@ -61,10 +53,11 @@ type Overview =
   | FunctionReturnType<typeof api.admin.competition.competitions.overview>
   | undefined;
 
-// The frame round every signed-in page: a sidebar on a computer, a menu
-// button on a phone. Your own entry, vote and account come first, and admins
-// get the admin pages as a section below. It replaces the public header and
-// footer (see Layout), and the public site is one click away.
+// The frame round the admin pages: a sidebar on a computer, a menu button on
+// a phone. Your own pages are behind your picture (UserAvatarDropdown), at
+// the top right on a phone and the bottom of the sidebar on a computer. It
+// replaces the public header and footer (see Layout), and the public site is
+// one click away.
 export default function AccountShell({
   route,
   children,
@@ -112,13 +105,28 @@ export default function AccountShell({
             />
             <Logo width={120} />
           </Group>
-          {waiting ? (
-            <Anchor {...routes.admin().link} underline="never">
-              <Badge color="blue" variant="filled" size="lg" tt="none">
-                {waiting} to review
-              </Badge>
-            </Anchor>
-          ) : null}
+          <Group gap="sm" wrap="nowrap">
+            {waiting ? (
+              // Just the count, so it fits beside your picture on a small phone
+              <Anchor
+                {...routes.admin().link}
+                underline="never"
+                aria-label={`${waiting} to review`}
+                title={`${waiting} to review`}
+              >
+                <Badge
+                  color="blue"
+                  variant="filled"
+                  size="lg"
+                  tt="none"
+                  leftSection={<IconClipboardList size={14} />}
+                >
+                  {waiting}
+                </Badge>
+              </Anchor>
+            ) : null}
+            <UserAvatarDropdown onOpen={close} />
+          </Group>
         </Group>
       </AppShell.Header>
 
@@ -166,26 +174,6 @@ function Sidebar({
   isSystemAdmin: boolean;
   overview: Overview;
 }) {
-  const yours: NavItem[] = [
-    {
-      name: "myEntries",
-      label: "My entry",
-      icon: IconChristmasTree,
-      link: routes.myEntries().link,
-    },
-    {
-      name: "myVotes",
-      label: "My votes",
-      icon: IconHeart,
-      link: routes.myVotes().link,
-    },
-    {
-      name: "settings",
-      label: "Account",
-      icon: IconUserCircle,
-      link: routes.settings().link,
-    },
-  ];
   const admin: NavItem[] = [
     {
       name: "admin",
@@ -248,19 +236,8 @@ function Sidebar({
         <Logo width={150} />
       </Box>
 
-      <Stack gap={2}>
-        {yours.map((item) => (
-          <SidebarLink
-            key={item.name}
-            item={item}
-            isActive={item.name === activeName}
-          />
-        ))}
-      </Stack>
-
       {isAdmin && (
         <>
-          <Divider my="sm" color="dark.5" />
           <Group justify="space-between" px={10} pb={4} wrap="nowrap">
             <Text size="xs" fw={600} c="dimmed">
               Admin
@@ -315,13 +292,6 @@ function Sidebar({
           ))}
         </Stack>
       )}
-
-      {/* On a phone this panel is the one menu, so it ends with a plain
-          Sign out, as PhoneMenu does */}
-      <Box hiddenFrom="sm">
-        <Divider my="sm" color="dark.5" />
-        <SignOutLink />
-      </Box>
 
       <Divider color="dark.5" visibleFrom="sm" />
       <Group
@@ -417,52 +387,22 @@ function Status({ label, isOpen }: { label: string; isOpen: boolean }) {
   );
 }
 
-// Who's signed in, with signing out behind it
+// Who's signed in, with your own pages and Sign out behind it
 function AccountMenu() {
   const me = useMe();
-  const { signOut } = useAuthActions();
-  const onApiError = useErrorHandler();
   if (!me) return null;
   return (
-    <Menu shadow="md" width={220} position="top-start">
-      <Menu.Target>
-        <UnstyledButton style={{ minWidth: 0 }}>
-          <Group gap="xs" wrap="nowrap">
-            <Avatar src={me.image} alt={me.name || "You"} radius="xl" size="sm">
-              {me.name?.[0]?.toUpperCase()}
-            </Avatar>
-            <Text size="sm" truncate>
-              {me.name?.split(" ")[0] || me.email}
-            </Text>
-          </Group>
-        </UnstyledButton>
-      </Menu.Target>
-      <Menu.Dropdown>
-        <Menu.Label>Signed in as</Menu.Label>
-        <Menu.Item disabled>
-          <Text size="sm" fw={500}>
-            {me.name || "No name"}
+    <UserAvatarDropdown
+      position="top-start"
+      target={
+        <Group gap="xs" wrap="nowrap">
+          <MeAvatar size="sm" />
+          <Text size="sm" truncate>
+            {me.name?.split(" ")[0] || me.email}
           </Text>
-          {me.email && (
-            <Text size="xs" c="dimmed">
-              {me.email}
-            </Text>
-          )}
-        </Menu.Item>
-        <Menu.Divider />
-        <Menu.Item
-          color="red"
-          leftSection={<IconLogout size={16} />}
-          onClick={() =>
-            signOut()
-              .then(() => routes.home().push())
-              .catch(onApiError)
-          }
-        >
-          Sign out
-        </Menu.Item>
-      </Menu.Dropdown>
-    </Menu>
+        </Group>
+      }
+    />
   );
 }
 

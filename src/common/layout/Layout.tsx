@@ -7,8 +7,9 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const route = useRoute();
-  // Signed-in pages (your entry, votes, account and the admin) have their own
-  // frame, AccountShell, with a sidebar instead of the public header and footer
-  if (routeGroups.authed.has(route)) return <>{children}</>;
+  // The admin has its own frame, AccountShell, with a sidebar instead of the
+  // public header and footer. Your own pages sit in the public one, behind
+  // your picture.
+  if (routeGroups.admin.has(route)) return <>{children}</>;
   return <MainAppShell>{children}</MainAppShell>;
 }

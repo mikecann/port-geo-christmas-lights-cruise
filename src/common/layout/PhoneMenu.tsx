@@ -1,32 +1,12 @@
-import { useState } from "react";
-import {
-  Avatar,
-  Box,
-  Button,
-  Divider,
-  Drawer,
-  Group,
-  Loader,
-  NavLink,
-  Stack,
-  Text,
-} from "@mantine/core";
-import {
-  IconChristmasTree,
-  IconHeart,
-  IconLayoutDashboard,
-  IconLogout,
-  IconUserCircle,
-} from "@tabler/icons-react";
-import { useAuthActions } from "@convex-dev/auth/react";
+import { Avatar, Button, Divider, Drawer, NavLink, Stack } from "@mantine/core";
+import { Unauthenticated } from "convex/react";
 import { useMe } from "../../auth/useMeHooks";
-import { useErrorHandler } from "../errors";
-import { routes, useRoute } from "../../routes";
+import { routes } from "../../routes";
 import { useSiteItems, type MenuItemData as Item } from "./useSiteItems";
 
-// The one menu on a phone: the site's pages, then everything about you
-// (or Sign in). On a computer the header shows the pages and your picture
-// opens a dropdown instead (MainAppShell, UserAvatarDropdown).
+// The site's menu on a phone, behind the burger: the site's pages, and Sign
+// in when you're signed out. Your own pages are behind your picture instead
+// (UserAvatarDropdown), on phones as on computers.
 export function PhoneMenu({
   opened,
   onClose,
@@ -56,67 +36,14 @@ export function PhoneMenu({
 }
 
 function PhoneMenuItems() {
-  const me = useMe();
-  const route = useRoute();
   const site = useSiteItems();
-  const isAdmin = Boolean(me?.isSystemAdmin || me?.isCompetitionAdmin);
-
-  const yours: Item[] = [
-    {
-      label: "My entry",
-      icon: IconChristmasTree,
-      link: routes.myEntries().link,
-      isActive: route.name === "myEntries",
-    },
-    {
-      label: "My votes",
-      icon: IconHeart,
-      link: routes.myVotes().link,
-      isActive: route.name === "myVotes",
-    },
-    {
-      label: "Account",
-      icon: IconUserCircle,
-      link: routes.settings().link,
-      isActive: route.name === "settings",
-    },
-  ];
-  if (isAdmin)
-    yours.push({
-      label: "Admin",
-      icon: IconLayoutDashboard,
-      link: routes.admin().link,
-      isActive: false,
-    });
-
   return (
     <Stack h="100%" gap={2}>
       {site.map((item) => (
         <MenuLink key={item.label} item={item} />
       ))}
-      <Divider my="sm" color="dark.5" />
-      {me ? (
-        <>
-          <Group gap="sm" wrap="nowrap" px={12} pb="xs">
-            <MeAvatar />
-            <Box style={{ minWidth: 0 }}>
-              <Text fw={600} truncate>
-                {me.name || "No name"}
-              </Text>
-              {me.email && (
-                <Text size="sm" c="dimmed" truncate>
-                  {me.email}
-                </Text>
-              )}
-            </Box>
-          </Group>
-          {yours.map((item) => (
-            <MenuLink key={item.label} item={item} />
-          ))}
-          <Box style={{ flex: 1 }} />
-          <SignOutLink />
-        </>
-      ) : (
+      <Unauthenticated>
+        <Divider my="sm" color="dark.5" />
         <Button
           component="a"
           variant="default"
@@ -128,7 +55,7 @@ function PhoneMenuItems() {
         >
           Sign in
         </Button>
-      )}
+      </Unauthenticated>
     </Stack>
   );
 }
@@ -147,34 +74,6 @@ export function MenuLink({ item }: { item: Item }) {
       py={10}
       style={{ borderRadius: "var(--mantine-radius-md)" }}
       aria-current={item.isActive ? "page" : undefined}
-    />
-  );
-}
-
-export function SignOutLink() {
-  const { signOut } = useAuthActions();
-  const onApiError = useErrorHandler();
-  const [signingOut, setSigningOut] = useState(false);
-  return (
-    <NavLink
-      component="button"
-      label="Sign out"
-      leftSection={<IconLogout size={20} stroke={1.6} />}
-      rightSection={signingOut ? <Loader size="xs" color="red" /> : null}
-      disabled={signingOut}
-      c="red.5"
-      fz="md"
-      py={10}
-      style={{ borderRadius: "var(--mantine-radius-md)" }}
-      onClick={() => {
-        setSigningOut(true);
-        signOut()
-          .then(() => routes.home().push())
-          .catch((error: unknown) => {
-            setSigningOut(false);
-            onApiError(error);
-          });
-      }}
     />
   );
 }

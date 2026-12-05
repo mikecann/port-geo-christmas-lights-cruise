@@ -1,3 +1,4 @@
+import { Container } from "@mantine/core";
 import { AnalyticsObserver } from "./analytics/AnalyticsObserver";
 import { Layout } from "./common/layout/Layout";
 import type { Route } from "type-route";
@@ -57,25 +58,32 @@ export function AppRoutes() {
 
   if (route.name == false) return <LazyPages.NotFoundPage />;
 
-  if (routeGroups.authed.has(route))
+  if (routeGroups.admin.has(route))
     return (
       <AuthRequired>
         <LazyPages.AccountShell route={route}>
-          <AuthedRoutes route={route} />
+          <AdminRoutes route={route} />
         </LazyPages.AccountShell>
+      </AuthRequired>
+    );
+
+  if (routeGroups.yours.has(route))
+    return (
+      <AuthRequired>
+        <Container size="lg" py="lg">
+          <YourRoutes route={route} />
+        </Container>
       </AuthRequired>
     );
 
   exhaustiveCheck(route);
 }
 
-function AuthedRoutes({ route }: { route: Route<typeof routeGroups.authed> }) {
+// Your own pages, in the public frame
+function YourRoutes({ route }: { route: Route<typeof routeGroups.yours> }) {
   if (route.name === "settings") return <LazyPages.SettingsPage />;
   if (route.name === "myEntries") return <LazyPages.MyEntriesPage />;
   if (route.name === "myVotes") return <LazyPages.MyVotesPage />;
-
-  if (routeGroups.admin.has(route)) return <AdminRoutes route={route} />;
-
   exhaustiveCheck(route);
 }
 
