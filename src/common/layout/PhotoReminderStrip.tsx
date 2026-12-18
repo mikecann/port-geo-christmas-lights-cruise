@@ -4,7 +4,7 @@ import { IconCamera, IconX } from "@tabler/icons-react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { routes } from "../../routes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const HIDE_FOR_MS = 24 * 60 * 60 * 1000;
 
@@ -29,13 +29,16 @@ export function PhotoReminderStrip({
     defaultValue: {},
   });
 
-  // When the page loaded: a day's hide runs out on the next visit after it
-  const [loadedAtMs] = useState(Date.now);
+  // Ticks each minute, so a day's hide runs out without a reload
+  const [nowMs, setNowMs] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (!entry) return null;
   const hiddenAtMs = hiddenAt[entry.entryId];
-  if (hiddenAtMs !== undefined && loadedAtMs - hiddenAtMs < HIDE_FOR_MS)
-    return null;
+  if (hiddenAtMs !== undefined && nowMs - hiddenAtMs < HIDE_FOR_MS) return null;
 
   const strip = (
     <Box
@@ -52,7 +55,12 @@ export function PhotoReminderStrip({
             style={{ flexShrink: 0 }}
             aria-hidden
           />
-          <Text size="sm" c="#ffe8a3" style={{ flex: 1 }}>
+          <Text
+            size="sm"
+            c="#ffe8a3"
+            // A long name wraps rather than pushing the button off a phone
+            style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
+          >
             Your entry <b>{entry.name}</b> has no photos yet. Voters just see
             "No photos".
           </Text>

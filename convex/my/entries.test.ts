@@ -260,6 +260,9 @@ describe("for nobody signed in", () => {
 
     expect(await t.query(api.my.entries.find, {})).toBeNull();
     expect(await t.query(api.my.entries.findPrevious, {})).toBeNull();
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).toBeNull();
   });
 });
 
