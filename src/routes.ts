@@ -47,7 +47,12 @@ export const { RouteProvider, useRoute, routes } = createRouter({
   myEntries: defineRoute(
     // "1" starts an entry straight away, so the competition page's sign-in
     // lands people on their draft instead of another Enter button
-    { start: param.query.optional.string },
+    {
+      start: param.query.optional.string,
+      // "photos" scrolls to an approved entry's photos, for the header strip
+      // that asks for them
+      show: param.query.optional.string,
+    },
     () => "/my-entries",
   ),
   myVotes: defineRoute("/my-votes"),

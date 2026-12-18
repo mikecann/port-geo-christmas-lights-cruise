@@ -26,6 +26,26 @@ export const find = optionalUserQuery
   })
   .public();
 
+// The entry to nudge about photos: approved this year but with none showing,
+// so voters see "No photos". The site's header strip asks for this on every
+// page, so like `find` it's null when signed out rather than throwing.
+export const findApprovedWithoutPhotos = optionalUserQuery
+  .input({})
+  .handler(async (context) => {
+    if (!context.user) return null;
+    const competition = await competitions.query(context).current();
+    const entry = await entries
+      .query(context)
+      .forUser(competition._id, context.user._id)
+      .find();
+    if (entry?.state.kind !== "approved") return null;
+    // A photo still uploading isn't on the site yet, so it doesn't count
+    const shown = await photos.forEntry(entry._id).findFirstPublic(context.db);
+    if (shown) return null;
+    return { entryId: entry._id, name: entry.state.name };
+  })
+  .public();
+
 // A returning entrant's previous entry, shown read-only with its photos. Once
 // they've started this year's entry it's the one that entry is linked to.
 // Nobody signed in has none, as with `find`.
