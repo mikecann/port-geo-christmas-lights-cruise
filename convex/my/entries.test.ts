@@ -6,7 +6,9 @@ import {
   createConvexTestWithUser,
   createTestEntry,
   ensureTestCompetitions,
+  createTestStorageId,
   getTestUser,
+  moveEntryToStatus,
 } from "../features/common/tests/testingHelpers.vitest";
 import { competitions } from "../features/competitions/model";
 
@@ -218,6 +220,9 @@ describe("for nobody signed in", () => {
 
     expect(await t.query(api.my.entries.find, {})).toBeNull();
     expect(await t.query(api.my.entries.findPrevious, {})).toBeNull();
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).toBeNull();
   });
 
   it("finds no entry for a deleted user, even though their entries are left", async () => {
@@ -255,5 +260,63 @@ describe("for nobody signed in", () => {
 
     expect(await t.query(api.my.entries.find, {})).toBeNull();
     expect(await t.query(api.my.entries.findPrevious, {})).toBeNull();
+  });
+});
+
+// The header strip that asks approved entrants for a photo
+describe("findApprovedWithoutPhotos", () => {
+  it("finds an approved entry with no photos showing, until one is uploaded", async () => {
+    const { t } = await createConvexTestWithUser();
+    const entry = await createTestEntry(t);
+    await moveEntryToStatus(t, {
+      entryId: entry._id,
+      status: "approved",
+      overrides: { name: "Tinsel on the Tide" },
+    });
+    // Still uploading, so voters can't see it yet
+    await t.run((ctx) =>
+      ctx.db.insert("photos", {
+        entryId: entry._id,
+        kind: "convex_stored",
+        uploadState: {
+          status: "uploading",
+          uploadStartedAt: Date.now(),
+          uploadUrl: "https://upload",
+        },
+      }),
+    );
+
+    expect(await t.query(api.my.entries.findApprovedWithoutPhotos, {})).toEqual(
+      { entryId: entry._id, name: "Tinsel on the Tide" },
+    );
+
+    const storageId = await createTestStorageId(t);
+    await t.run((ctx) =>
+      ctx.db.insert("photos", {
+        entryId: entry._id,
+        kind: "convex_stored",
+        uploadState: { status: "uploaded", storageId, url: "https://x" },
+      }),
+    );
+
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).toBeNull();
+  });
+
+  it("finds nothing for an entry that isn't approved, or no entry", async () => {
+    const { t } = await createConvexTestWithUser();
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).toBeNull();
+
+    const entry = await createTestEntry(t);
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).toBeNull();
+    await moveEntryToStatus(t, { entryId: entry._id, status: "submitted" });
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { AppShell, Group, Burger, Container, Box } from "@mantine/core";
 import { routes, routeGroups } from "../../routes";
 import { useRoute } from "../../routes";
 import { MeOrSignIn } from "./MeOrSignIn";
+import { PhotoReminderStrip } from "./PhotoReminderStrip";
 import { PhoneMenu } from "./PhoneMenu";
 import { TopLogo } from "./TopLogo";
 import { MenuItem } from "../components/MenuItem";
@@ -31,6 +32,10 @@ export function MainAppShell({ children }: MobileNavbarProps) {
   const isTransparent = isHome && !isScrolled && !opened;
   const isMapPage = routeGroups.map.has(route);
   const isVoteScreen = routeGroups.voteScreen.has(route);
+  // Not over the full-screen map and vote screens, and not on My entry, where
+  // the photos are right there
+  const showsPhotoReminder =
+    !isMapPage && !isVoteScreen && route.name !== "myEntries";
 
   return (
     <AppShell header={{ height: 60 }} padding="md">
@@ -100,6 +105,9 @@ export function MainAppShell({ children }: MobileNavbarProps) {
           mt={isHome || isMapPage ? 0 : 60}
           pb={isHome || isMapPage || isVoteScreen ? 0 : 60}
         >
+          {showsPhotoReminder && (
+            <PhotoReminderStrip underSeeThroughHeader={isHome} />
+          )}
           {children}
         </Box>
         {!isMapPage && !isVoteScreen && <Footer />}

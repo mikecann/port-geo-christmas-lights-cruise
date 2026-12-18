@@ -1,4 +1,5 @@
 import {
+  Box,
   Button,
   Card,
   Stack,
@@ -10,7 +11,7 @@ import {
   List,
 } from "@mantine/core";
 import { IconPencil, IconCheck, IconX, IconShare } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import { api } from "../../../convex/_generated/api";
@@ -18,7 +19,7 @@ import PhotoSection from "./photos/PhotoSection";
 import { useErrorCatchingMutation } from "../../common/errors";
 import { MAX_ENTRY_NAME_LENGTH } from "../../../shared/constants";
 import { eventForYear } from "../../../shared/event";
-import { routes } from "../../routes";
+import { routes, useRoute } from "../../routes";
 import EntryCardHeader from "./EntryCardHeader";
 import EntryStatusBadge from "../EntryStatusBadge";
 import EntryNameLabel from "./EntryNameLabel";
@@ -33,6 +34,19 @@ export default function ApprovedEntryState({ entry }: ApprovedEntryStateProps) {
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState(entry.state.name || "");
   const photos = useQuery(api.my.photos.list) ?? [];
+  const route = useRoute();
+  const photosRef = useRef<HTMLDivElement>(null);
+  const showPhotos =
+    route.name === "myEntries" && route.params.show === "photos";
+
+  // The header strip's Add photos button lands here. ?show=photos is dropped
+  // once used, so a reload doesn't jump down again.
+  useEffect(() => {
+    if (!showPhotos) return;
+    photosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    routes.myEntries().replace();
+  }, [showPhotos]);
+
   const competition = useQuery(api.public.competitions.current, {});
   const steps = approvedNextSteps(
     competition ? eventForYear(competition.year) : null,
@@ -167,7 +181,9 @@ export default function ApprovedEntryState({ entry }: ApprovedEntryStateProps) {
           </List>
         </Stack>
 
-        <PhotoSection photos={photos} canUpload={true} canRemove={true} />
+        <Box ref={photosRef} style={{ scrollMarginTop: 76 }}>
+          <PhotoSection photos={photos} canUpload={true} canRemove={true} />
+        </Box>
       </Stack>
       {modal}
     </Card>
