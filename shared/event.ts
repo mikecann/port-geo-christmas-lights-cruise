@@ -79,10 +79,10 @@ export const event: EventFacts = {
   // December", but 5 December 2026 is a Saturday, so it stays null until ARG
   // confirm which they mean
   signCollection: null,
-  // Proposed 4 to 27 December, not confirmed yet
-  voting: null,
-  // Proposed Saturday 9 January 2027, not confirmed yet
-  winnersPresentation: null,
+  // Zaran (ARG) set these on 18 Dec: voting runs to 3 January like last
+  // year, and the winners presentation is 10am at the Burgee Cove lawn
+  voting: { opens: "2026-12-04", closes: "2027-01-03" },
+  winnersPresentation: "2027-01-09",
   prizePool: 20_000,
   prizes: [
     {
