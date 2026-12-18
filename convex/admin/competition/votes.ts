@@ -41,6 +41,7 @@ const rankedEntryValidator = v.object({
 const adminVoteValidator = v.object({
   _id: v.id("votes"),
   castAt: v.number(),
+  entryId: v.optional(v.id("entries")),
   entryNumber: v.optional(v.number()),
   entryName: v.optional(v.string()),
   voterEmail: v.optional(v.string()),
@@ -57,6 +58,7 @@ const toAdminVote = async (ctx: QueryCtx, vote: Doc<"votes">) => {
   const entry = await ctx.db.get(vote.entryId);
   const common = {
     _id: vote._id,
+    entryId: entry?._id,
     entryNumber: entry?.state.entryNumber,
     entryName: entry?.state.name,
     voterEmail: voter?.email,

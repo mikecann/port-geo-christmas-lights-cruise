@@ -15,6 +15,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useIsPhone } from "../../../common/hooks/useIsPhone";
 import { InfoTip } from "../../PageHeader";
+import EntryLink from "./EntryLink";
 import {
   LOCATION_CHECK_LABELS,
   countsFor,
@@ -84,10 +85,7 @@ export default function VoteList({
                 {results.map((vote) => (
                   <Table.Tr key={vote._id}>
                     <Table.Td>
-                      <Text span c="dimmed" size="sm">
-                        #{vote.entryNumber ?? "-"}
-                      </Text>{" "}
-                      {vote.entryName}
+                      <EntryLink {...vote} />
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm">{vote.voterName ?? "No name"}</Text>
@@ -164,10 +162,7 @@ function VoteCard({ vote }: { vote: AdminVote }) {
     >
       <Group justify="space-between" wrap="nowrap" align="baseline" gap="sm">
         <Text size="sm" fw={500} truncate miw={0}>
-          <Text span c="dimmed" size="sm">
-            #{vote.entryNumber ?? "-"}
-          </Text>{" "}
-          {vote.entryName}
+          <EntryLink {...vote} />
         </Text>
         <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
           {castAt(vote)}

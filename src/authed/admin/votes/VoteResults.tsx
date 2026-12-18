@@ -8,6 +8,7 @@ import {
   Title,
 } from "@mantine/core";
 import { InfoTip } from "../../PageHeader";
+import EntryLink from "./EntryLink";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
@@ -61,10 +62,7 @@ function RankingTable({
                 <Table.Tr key={row.entryId}>
                   <Table.Td c="dimmed">{row.rank}</Table.Td>
                   <Table.Td>
-                    <Text span c="dimmed" size="sm">
-                      #{row.entryNumber}
-                    </Text>{" "}
-                    {row.entryName}
+                    <EntryLink {...row} />
                   </Table.Td>
                   <Table.Td ta="right">{row.votes}</Table.Td>
                 </Table.Tr>
