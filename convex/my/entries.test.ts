@@ -251,10 +251,14 @@ describe("for nobody signed in", () => {
     // Before the user goes, both are found, so a lookup that trusted the
     // session's user id would still find them below
     expect(await t.query(api.my.entries.findPrevious, {})).not.toBeNull();
-    await createTestEntry(t, {
+    const leftBehind = await createTestEntry(t, {
       state: { kind: "draft", name: "Left Behind" },
     });
     expect(await t.query(api.my.entries.find, {})).not.toBeNull();
+    await moveEntryToStatus(t, { entryId: leftBehind._id, status: "approved" });
+    expect(
+      await t.query(api.my.entries.findApprovedWithoutPhotos, {}),
+    ).not.toBeNull();
 
     await t.run((ctx) => ctx.db.delete(user._id));
 

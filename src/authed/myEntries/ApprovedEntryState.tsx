@@ -40,11 +40,16 @@ export default function ApprovedEntryState({ entry }: ApprovedEntryStateProps) {
     route.name === "myEntries" && route.params.show === "photos";
 
   // The header strip's Add photos button lands here. ?show=photos is dropped
-  // once used, so a reload doesn't jump down again.
+  // once used, so a reload doesn't jump down again. It waits a frame: the
+  // router scrolls a pushed route to the top in its own effect, which runs
+  // after this one when the page is already loaded.
   useEffect(() => {
     if (!showPhotos) return;
-    photosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    routes.myEntries().replace();
+    const frame = requestAnimationFrame(() => {
+      photosRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      routes.myEntries().replace();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [showPhotos]);
 
   const competition = useQuery(api.public.competitions.current, {});
