@@ -1,0 +1,68 @@
+{
+  "reach": {
+    "run": {
+      "competitions": [
+        "npx",
+        "convex",
+        "data",
+        "competitions",
+        "--prod",
+        "--format",
+        "jsonLines",
+        "--limit",
+        "1000"
+      ],
+      "entries": [
+        "npx",
+        "convex",
+        "data",
+        "entries",
+        "--prod",
+        "--format",
+        "jsonLines",
+        "--limit",
+        "1000"
+      ]
+    },
+    "links": ["portgeochristmascruise.com.au"]
+  },
+  "contributions": [
+    {
+      "id": "admin",
+      "kind": "button",
+      "title": "Admin",
+      "icon": "person.badge.key",
+      "url": "https://portgeochristmascruise.com.au/admin",
+      "replaces": ["entries.admin"]
+    },
+    {
+      "id": "live-site",
+      "kind": "button",
+      "title": "Live site",
+      "icon": "safari",
+      "url": "https://portgeochristmascruise.com.au/",
+      "replaces": ["entries.live-site"]
+    },
+    {
+      "id": "sentry",
+      "kind": "button",
+      "title": "Sentry",
+      "icon": "exclamationmark.triangle",
+      "url": "https://mikec.sentry.io/issues/?project=4512336957734912",
+      "replaces": ["entries.sentry"]
+    },
+    {
+      "id": "entries",
+      "kind": "panel",
+      "title": "Entries",
+      "icon": "list.number",
+      "note": "Counts only, refreshed every 5 minutes",
+      "read": {
+        "script": "app.mikecann.threadbear/entries.js",
+        "cacheMs": 300000,
+        "live": true
+      },
+      "replaces": ["entries.entries"]
+    }
+  ]
+}

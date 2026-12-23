@@ -1,0 +1,8 @@
+{
+  "suggests": [
+    {
+      "path": "./.threadbear/plugins/port-geo-cruise",
+      "why": "How this year's entries stand, and the cruise's pages"
+    }
+  ]
+}

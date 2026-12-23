@@ -1,0 +1,36 @@
+{
+  "icon": "sparkles",
+  "color": "red",
+  "about": "How many have entered this year and how many are waiting for an organiser to approve them, beside the thread. It only counts them, so nobody's details are ever shown.",
+  "use": [
+    {
+      "icon": "list.number",
+      "text": "Open Entries on the right of a thread"
+    },
+    {
+      "icon": "person.badge.key",
+      "text": "Click Admin above the message box to approve one"
+    }
+  ],
+  "sample": {
+    "entries": {
+      "badge": 2,
+      "items": [
+        {
+          "title": "14 entries for 2026",
+          "detail": "Entries open · voting closed",
+          "icon": "house"
+        },
+        {
+          "title": "2 waiting for approval",
+          "icon": "clock",
+          "tone": "attention"
+        },
+        {
+          "title": "12 approved",
+          "icon": "circle"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "port-geo-cruise",
+  "version": "1.0.0",
+  "description": "How this year's entries stand, and the pages for running it",
+  "extensions": {
+    "app.mikecann.threadbear": {
+      "api": 1,
+      "title": "Christmas lights cruise",
+      "ui": "app.mikecann.threadbear/ui.json",
+      "page": "app.mikecann.threadbear/page.json"
+    }
+  }
+}
